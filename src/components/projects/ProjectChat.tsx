@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { useConstructionStore } from '@/lib/store';
 import { Send, ShieldCheck, HardHat, Eye, Bot, MessagesSquare } from 'lucide-react';
 import { formatDateTimeVN, cn } from '@/lib/utils';
@@ -18,7 +19,7 @@ export function ProjectChat({ projectId }: ProjectChatProps) {
   const currentUser = useConstructionStore((s) => s.currentUser);
   const users = useConstructionStore((s) => s.users);
   const messages = useConstructionStore((s) => s.messages);
-  const sendMessage = useConstructionStore((s) => s.sendMessage);
+  const sendMessage = workspaceCommand('sendMessage');
 
   const projectMessages = messages.filter((m) => m.projectId === projectId);
 
@@ -30,7 +31,7 @@ export function ProjectChat({ projectId }: ProjectChatProps) {
     scrollToBottom();
   }, [projectMessages.length]);
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim()) return;
 

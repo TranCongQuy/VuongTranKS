@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Contract } from '@/lib/types';
 import { formatCurrencyVN, formatDateVN } from '@/lib/utils';
 import { calcAmountFromRate, deriveContractAmounts } from '@/lib/selectors';
-import { useConstructionStore } from '@/lib/store';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { FileText, ShieldCheck, Building2, Calendar, Percent, PlusCircle } from 'lucide-react';
 import { SectionCard } from '@/components/ui/cards';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -26,7 +26,7 @@ const MILESTONE_TYPES = [
 ] as const;
 
 export function ProjectContractsCard({ contracts = [], technicalNotes, projectId, canManage }: ProjectContractsCardProps) {
-  const addPaymentMilestone = useConstructionStore((s) => s.addPaymentMilestone);
+  const addPaymentMilestone = workspaceCommand('addPaymentMilestone');
   const [showMilestoneForm, setShowMilestoneForm] = useState(false);
   const [msContractId, setMsContractId] = useState('');
   const [msTitle, setMsTitle] = useState('');
@@ -47,7 +47,7 @@ export function ProjectContractsCard({ contracts = [], technicalNotes, projectId
     if (value === 'bao-hanh') setMsPct(String(ctr.warrantyRate || 5));
   };
 
-  const handleSubmitMilestone = (e: React.FormEvent) => {
+  const handleSubmitMilestone = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!projectId || !selectedContract) return;
     if (!(pctNum > 0) || pctNum > 100) {
@@ -59,13 +59,13 @@ export function ProjectContractsCard({ contracts = [], technicalNotes, projectId
     const fallbackDate = new Date();
     fallbackDate.setDate(fallbackDate.getDate() + 30);
     const fallbackDue = selectedContract.endDate || fallbackDate.toISOString().split('T')[0];
-    addPaymentMilestone(projectId, {
+    if (!await addPaymentMilestone(projectId, {
       title,
       percentage: pctNum,
       amount: computedAmount,
       dueDate: msDueDate || fallbackDue,
       note: `Loại: ${typeLabel} · HĐ ${selectedContract.contractNumber} · VAT ${selectedContract.vatRate}% (đã gồm trong giá trị HĐ)`,
-    });
+    })) return;
     toast.success(`Đã thêm mốc "${title}" — ${formatCurrencyVN(computedAmount)}`);
     setMsTitle('');
     setMsPct('');

@@ -1,6 +1,7 @@
 'use client';
 
 import { Project } from '@/lib/types';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { useConstructionStore } from '@/lib/store';
 import { ShieldCheck, Users, Eye } from 'lucide-react';
 import { toast } from 'sonner';
@@ -15,9 +16,9 @@ interface ProjectMembersProps {
 
 export function ProjectMembers({ project, isReadOnly = false }: ProjectMembersProps) {
   const users = useConstructionStore((s) => s.users);
-  const toggleLeaderAccess = useConstructionStore((s) => s.toggleLeaderAccess);
+  const toggleLeaderAccess = workspaceCommand('toggleLeaderAccess');
   const currentUser = useConstructionStore((s) => s.currentUser);
-  const updateProject = useConstructionStore((s) => s.updateProject);
+  const updateProject = workspaceCommand('updateProject');
   const tasks = useConstructionStore((s) => s.tasks);
   const canManage = !isReadOnly && currentUser.role === 'admin';
 
@@ -25,14 +26,14 @@ export function ProjectMembers({ project, isReadOnly = false }: ProjectMembersPr
   const assignees = users.filter((u) => u.role === 'assignee');
   const admins = users.filter((u) => u.role === 'admin');
 
-  const handleToggle = (leaderId: string, currentAllowed: boolean) => {
+  const handleToggle = async (leaderId: string, currentAllowed: boolean) => {
     if (isReadOnly || currentUser.role !== 'admin') {
       toast.error('Chỉ Quản trị viên (Chỉ huy trưởng) mới có quyền cấp hoặc thu hồi quyền xem.');
       return;
     }
 
     const nextState = !currentAllowed;
-    toggleLeaderAccess(project.id, leaderId, nextState);
+    if (!await toggleLeaderAccess(project.id, leaderId, nextState)) return;
     toast.success(
       nextState ? 'Đã cấp quyền theo dõi cho lãnh đạo' : 'Đã thu hồi quyền theo dõi của lãnh đạo'
     );

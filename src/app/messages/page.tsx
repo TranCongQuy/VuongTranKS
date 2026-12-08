@@ -7,6 +7,7 @@ import { ProjectChat } from '@/components/projects/ProjectChat';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Avatar, EmptyState } from '@/components/ui/cards';
 import { IconBtn } from '@/components/ui/RowMenu';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { useConstructionStore } from '@/lib/store';
 import { formatDateTimeVN, normalizeSearch } from '@/lib/utils';
 
@@ -18,7 +19,7 @@ export default function MessagesPage() {
   const currentUser = useConstructionStore((s) => s.currentUser);
   const users = useConstructionStore((s) => s.users);
   const notifications = useConstructionStore((s) => s.notifications);
-  const markNotificationAsRead = useConstructionStore((s) => s.markNotificationAsRead);
+  const markNotificationAsRead = workspaceCommand('markNotificationAsRead');
 
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -97,17 +98,13 @@ export default function MessagesPage() {
   const matchingDirect = dmChannels.filter(matchesChannel);
   const matchingProjects = projectChannels.filter(matchesChannel);
 
-  const handleSelectChannel = (ch: Channel) => {
+  const handleSelectChannel = async (ch: Channel) => {
     setSelectedChannelId(ch.id);
     // Mở kênh nào thì đánh dấu đã đọc các notification chat trỏ tới kênh đó
     if (ch.kind === 'project') {
-      myUnreadChatNotifs
-        .filter((n) => n.link === `/projects/${ch.id}?tab=chat`)
-        .forEach((n) => markNotificationAsRead(n.id));
+      for (const n of myUnreadChatNotifs.filter((n) => n.link === `/projects/${ch.id}?tab=chat`)) await markNotificationAsRead(n.id);
     } else {
-      myUnreadChatNotifs
-        .filter((n) => n.link === '/messages' && n.message.includes(ch.otherUserName))
-        .forEach((n) => markNotificationAsRead(n.id));
+      for (const n of myUnreadChatNotifs.filter((n) => n.link === '/messages' && n.message.includes(ch.otherUserName))) await markNotificationAsRead(n.id);
     }
   };
 

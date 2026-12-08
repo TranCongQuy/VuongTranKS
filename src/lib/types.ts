@@ -251,7 +251,8 @@ export interface Attachment {
   taskId?: string;
   projectId?: string;
   type: 'image' | 'video' | 'document';
-  url: string; // inline SVG or simulated media data
+  url: string;
+  storagePath?: string;
   name: string;
   size: number; // in bytes
   duration?: number; // seconds

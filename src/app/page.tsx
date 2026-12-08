@@ -1,11 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, Building2, ClipboardCheck, Clock3, HardHat, Plus, ShieldAlert, TrendingUp, Wallet } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
-import { TaskApprovalModal } from '@/components/tasks/TaskApprovalModal';
-import { TaskUpdateModal } from '@/components/tasks/TaskUpdateModal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, ProgressBar, SectionCard, StatCard } from '@/components/ui/cards';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -14,15 +12,8 @@ import { useConstructionStore } from '@/lib/store';
 import { TASK_STATUS_CONFIG, type Task } from '@/lib/types';
 import { formatCurrencyVN, formatDateVN, getRelativeDueLabel } from '@/lib/utils';
 
-type Queue = 'review' | 'overdue' | 'active';
-type TaskAction = { taskId: string; mode: 'review' | 'update' };
-
 function taskLink(task: Task) {
   return `/projects/${task.projectId}?tab=tasks&taskId=${task.id}`;
-}
-
-function QueueButton({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" aria-pressed={selected} onClick={onClick} className={selected ? 'btn-primary' : 'btn-ghost'}>{children}</button>;
 }
 
 export default function DashboardPage() {
@@ -31,9 +22,7 @@ export default function DashboardPage() {
   const tasks = useConstructionStore((s) => s.tasks);
   const users = useConstructionStore((s) => s.users);
   const getVisibleProjects = useConstructionStore((s) => s.getVisibleProjects);
-  const [selection, setSelection] = useState<{ userId: string; queue: Queue }>();
-  const [taskAction, setTaskAction] = useState<TaskAction | null>(null);
-
+  const router = useRouter();
   const isAdmin = currentUser.role === 'admin';
   const isLeader = currentUser.role === 'leader';
   const visible = getVisibleProjects();
@@ -48,10 +37,11 @@ export default function DashboardPage() {
   const review = responsible.filter((task) => task.status === 'submitted');
   const open = responsible.filter((task) => task.status !== 'approved' && task.status !== 'submitted');
   const overdue = open.filter((task) => getRelativeDueLabel(task.dueDate).isOverdue);
-  const queue = selection?.userId === currentUser.id ? selection.queue : isAdmin && review.length > 0 ? 'review' : overdue.length > 0 ? 'overdue' : 'active';
-  const setQueue = (next: Queue) => setSelection({ userId: currentUser.id, queue: next });
-  const queueTasks = [...(queue === 'review' ? review : queue === 'overdue' ? overdue : open)]
-    .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+  const list = isAdmin ? '/work-queue' : '/my-tasks';
+  const priority = (task: Task) => isAdmin && task.status === 'submitted' ? 0 :
+    task.status === 'submitted' ? 3 : getRelativeDueLabel(task.dueDate).isOverdue ? 1 : 2;
+  const queueTasks = [...open, ...review].sort((a, b) => priority(a) - priority(b) ||
+    (a.dueDate || '9999').localeCompare(b.dueDate || '9999')).slice(0, 3);
   const alerts = selectAllAlerts(slice, visible, today);
   const urgent = alerts.filter((alert) => alert.severity === 'critical' || alert.severity === 'high');
   const alertCounts = new Map<string, number>();
@@ -73,9 +63,6 @@ export default function DashboardPage() {
     };
   });
   const latestDirective = visible.filter((project) => project.directive).sort((a, b) => (b.directive?.createdAt ?? '').localeCompare(a.directive?.createdAt ?? ''))[0];
-  const activeTask = responsible.find((task) => task.id === taskAction?.taskId);
-  const closeTask = () => setTaskAction(null);
-
   return (
     <AppShell>
       <PageHeader eyebrow={`Điều hành công trình · ${formatDateVN(today)}`}
@@ -93,35 +80,27 @@ export default function DashboardPage() {
           <StatCard label="Giá trị quản lý" value={formatCurrencyVN(totalValue)} icon={<Wallet size={18} />} tone="indigo" valueClassName="text-lg sm:text-xl" />
           <StatCard label="Đã thanh toán" value={formatCurrencyVN(paid)} icon={<Wallet size={18} />} valueClassName="text-lg sm:text-xl" />
         </> : <>
-          <StatCard label="Cần xử lý quá hạn" value={overdue.length} sub="Mở danh sách quá hạn" icon={<Clock3 size={18} />} tone="rose" onClick={() => setQueue('overdue')} />
-          <StatCard label="Chờ nghiệm thu" value={review.length} sub={isAdmin ? 'Mở hàng đợi nghiệm thu' : 'Báo cáo bạn đã gửi'} icon={<ClipboardCheck size={18} />} tone="gold" onClick={() => setQueue('review')} />
+          <StatCard label="Cần xử lý quá hạn" value={overdue.length} sub="Mở danh sách quá hạn" icon={<Clock3 size={18} />} tone="rose" onClick={() => router.push(list + '?view=late')} />
+          <StatCard label="Chờ nghiệm thu" value={review.length} sub={isAdmin ? 'Mở hàng đợi nghiệm thu' : 'Báo cáo bạn đã gửi'} icon={<ClipboardCheck size={18} />} tone="gold" onClick={() => router.push(list + '?view=review')} />
         </>}
       </div>
 
       <div className="mt-5 grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         {!isLeader && (
-          <SectionCard title={isAdmin ? 'Hàng đợi xử lý' : 'Việc cần làm'} subtitle="Sắp theo hạn gần nhất" pad={false}>
-            <div className="flex flex-wrap gap-2 border-b border-line px-4 pb-3 dark:border-night-line sm:px-5" aria-label="Lọc hàng đợi">
-              <QueueButton selected={queue === 'review'} onClick={() => setQueue('review')}>Chờ duyệt · {review.length}</QueueButton>
-              <QueueButton selected={queue === 'overdue'} onClick={() => setQueue('overdue')}>Quá hạn · {overdue.length}</QueueButton>
-              <QueueButton selected={queue === 'active'} onClick={() => setQueue('active')}>Đang mở · {open.length}</QueueButton>
-            </div>
-            {queueTasks.length === 0 ? <EmptyState icon={<ClipboardCheck size={22} />} title="Không có nhiệm vụ trong nhóm này" /> : (
+          <SectionCard title="Việc cần chú ý" action={<Link className="btn-quiet" href={list + (isAdmin ? '?view=all' : '?view=open')}>Xem danh sách <ArrowRight size={15} /></Link>} pad={false}>
+            {queueTasks.length === 0 ? <EmptyState icon={<ClipboardCheck size={22} />} title="Hiện không có việc cần chú ý" /> : (
               <ul className="divide-y divide-line dark:divide-night-line">
-                {queueTasks.slice(0, 6).map((task) => (
+                {queueTasks.map((task) => (
                   <li key={task.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
                     <div className="min-w-0 grow basis-52">
                       <Link href={taskLink(task)} className="font-semibold leading-6 text-ink hover:underline dark:text-white">{task.title}</Link>
                       <p className="text-xs leading-5 text-ink-soft dark:text-slate-300">{projectById.get(task.projectId)?.code} · {isAdmin ? `${people.get(task.assigneeId) ?? 'Chưa rõ người phụ trách'} · ` : ''}{formatDateVN(task.dueDate)} · {TASK_STATUS_CONFIG[task.status].label}</p>
                     </div>
-                    {queue === 'review' && isAdmin && <button type="button" className="btn-ghost" onClick={() => setTaskAction({ taskId: task.id, mode: 'review' })}>Xem để duyệt</button>}
-                    {queue !== 'review' && !isAdmin && <button type="button" className="btn-ghost" onClick={() => setTaskAction({ taskId: task.id, mode: 'update' })}>Báo cáo</button>}
-                    {(queue === 'review' ? !isAdmin : isAdmin) && <Link href={taskLink(task)} className="btn-quiet">Mở việc <ArrowRight size={15} /></Link>}
+                    <Link href={taskLink(task)} className="btn-quiet">Mở việc <ArrowRight size={15} /></Link>
                   </li>
                 ))}
               </ul>
             )}
-            {queueTasks.length > 6 && <div className="border-t border-line px-4 py-2 dark:border-night-line"><Link className="btn-quiet" href={isAdmin ? '/work-queue' : '/my-tasks'}>Mở danh sách nhiệm vụ <ArrowRight size={15} /></Link></div>}
           </SectionCard>
         )}
 
@@ -188,8 +167,6 @@ export default function DashboardPage() {
         </SectionCard>
       </div>}
 
-      {isAdmin && activeTask?.status === 'submitted' && taskAction?.mode === 'review' && <TaskApprovalModal key={activeTask.id} task={activeTask} onClose={closeTask} />}
-      {!isAdmin && !isLeader && activeTask && taskAction?.mode === 'update' && <TaskUpdateModal key={activeTask.id} task={activeTask} onClose={closeTask} />}
     </AppShell>
   );
 }

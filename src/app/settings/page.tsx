@@ -7,6 +7,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Switch } from '@/components/ui/Switch';
 import { Modal } from '@/components/ui/Modal';
 import { useState } from 'react';
+import { sharedWorkspace } from '@/lib/workspace-mode';
 import { useConstructionStore } from '@/lib/store';
 import {
   Sun,
@@ -63,7 +64,7 @@ export default function SettingsPage() {
         <PageHeader
           eyebrow="Tùy biến & Cấu hình"
           title="Cài đặt"
-          description="Tùy chọn hiển thị và dữ liệu của bản mô phỏng."
+          description="Tùy chọn hiển thị và lưu trữ dữ liệu."
         />
 
         <div className="space-y-5">
@@ -98,7 +99,7 @@ export default function SettingsPage() {
           </SectionCard>
 
           {/* 2. Security & 2FA Simulation */}
-          {role === 'admin' && <SectionCard
+          {!sharedWorkspace && role === 'admin' && <SectionCard
             title="Xác thực hai yếu tố mô phỏng"
             subtitle="Mô phỏng lớp bảo mật OTP 6 số khi đăng nhập vào hệ thống"
           >
@@ -126,7 +127,7 @@ export default function SettingsPage() {
           </SectionCard>}
 
           {/* 3. Demo Data Reset — vùng nguy hiểm */}
-          {role === 'admin' && <section className="card overflow-hidden !border-rose-300 dark:!border-rose-500/40">
+          {!sharedWorkspace && role === 'admin' && <section className="card overflow-hidden !border-rose-300 dark:!border-rose-500/40">
             <div className="px-5 pt-4 pb-3">
               <h2 className="text-[15px] font-bold text-rose-700 dark:text-rose-400 flex items-center gap-2">
                 <Database className="w-4.5 h-4.5" />
@@ -177,7 +178,7 @@ export default function SettingsPage() {
             </div>
           </section>}
 
-          {role === 'admin' && pendingAction && <Modal open title={pendingAction === 'reset' ? 'Đặt lại bản mô phỏng?' : 'Nạp lại dữ liệu mẫu?'}
+          {!sharedWorkspace && role === 'admin' && pendingAction && <Modal open title={pendingAction === 'reset' ? 'Đặt lại bản mô phỏng?' : 'Nạp lại dữ liệu mẫu?'}
             onClose={() => setPendingAction(null)}
             footer={<>
               <button type="button" className="btn-ghost" onClick={() => setPendingAction(null)}>Hủy</button>
@@ -195,13 +196,10 @@ export default function SettingsPage() {
           <div className="rounded-[20px] bg-slate-100/70 dark:bg-night-line/50 border border-line dark:border-night-line p-5 text-[13px] text-ink-soft dark:text-slate-400 space-y-1.5">
             <strong className="flex items-center gap-2 font-bold text-ink dark:text-slate-200">
               <Info className="w-4 h-4 text-indigo-500" />
-              Lưu trữ dữ liệu ở bản demo hiện tại:
+              Lưu trữ dữ liệu
             </strong>
             <p>
-              Bản demo hiện tại lưu toàn bộ dữ liệu trong localStorage của trình duyệt — mỗi trình
-              duyệt / mỗi thiết bị có một bộ dữ liệu riêng, không dùng chung và không có đăng nhập
-              thật phía máy chủ. Lộ trình đợt sau sẽ nối Supabase để dùng chung dữ liệu giữa các
-              thiết bị và có đăng nhập thật.
+              {sharedWorkspace ? 'Dữ liệu được đồng bộ qua Supabase. Minh chứng được lưu trong kho riêng của công trình.' : 'Chế độ demo lưu dữ liệu riêng trong trình duyệt này.'}
             </p>
           </div>
         </div>

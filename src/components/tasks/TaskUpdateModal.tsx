@@ -2,6 +2,9 @@
 
 import React, { useState, useRef } from 'react';
 import { Task, Attachment, IncidentSeverity } from '@/lib/types';
+import { prepareEvidence } from '@/lib/evidence';
+import { sharedWorkspace } from '@/lib/workspace-mode';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { useConstructionStore } from '@/lib/store';
 import {
   Camera,
@@ -27,8 +30,8 @@ interface TaskUpdateModalProps {
 }
 
 export function TaskUpdateModal({ task, onClose, onSuccess }: TaskUpdateModalProps) {
-  const updateTaskProgress = useConstructionStore((s) => s.updateTaskProgress);
-  const addIncident = useConstructionStore((s) => s.addIncident);
+  const report = workspaceCommand('report');
+  const [uploadName, setUploadName] = useState('');
   const currentUser = useConstructionStore((s) => s.currentUser);
 
   const [progress, setProgress] = useState(task ? task.progress : 50);
@@ -54,154 +57,56 @@ export function TaskUpdateModal({ task, onClose, onSuccess }: TaskUpdateModalPro
 
   if (!task) return null;
 
-  const isLocked = task.status === 'approved';
+  const isLocked = task.status === 'approved' || task.status === 'submitted';
 
   const handleMilestoneClick = (val: number) => {
     setProgress(val);
   };
 
   const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    setErrorMessage(null);
-    const newAttachmentsList: Attachment[] = [];
-    const errors: string[] = [];
-    const MAX_SIZE_BYTES = 1.5 * 1024 * 1024; // Demo: giới hạn 1,5MB cho mọi tệp (ảnh & video) để data URL persist được trong localStorage
-
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (!files.length || isProcessingFiles) return;
+    if (files.length + attachments.length > 20) { setErrorMessage('Tối đa 20 tệp trong một báo cáo.'); return; }
     setIsProcessingFiles(true);
+    setErrorMessage(null);
+    const errors: string[] = [];
     try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-
-        // 1. Kiểm tra định dạng: ảnh, video hoặc tài liệu PDF (biên bản / CO-CQ)
-        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-        if (!file.type.startsWith('image/') && !file.type.startsWith('video/') && !isPdf) {
-          const error = `Tệp "${file.name}" không hợp lệ. Hệ thống chỉ chấp nhận hình ảnh, video hoặc tài liệu PDF (biên bản, CO/CQ).`;
-          errors.push(error);
-          continue;
-        }
-        const safeName = file.name.replace(/[/\\]/g, '_').replace(/[^\p{L}\p{N}._()\- ]/gu, '_').slice(0, 120) || 'tai-lieu.pdf';
-
-        // 2. Kiểm tra dung lượng tối đa 1,5MB/file — file lớn hơn bị bỏ qua
-        if (file.size > MAX_SIZE_BYTES) {
-          const error = `"${file.name}": Tệp vượt quá 1,5MB, vui lòng nén hoặc chọn tệp nhỏ hơn`;
-          errors.push(error);
-          continue;
-        }
-
-        // 3. Đọc tệp thật bằng FileReader thành Data URL (persist được qua localStorage, không vỡ sau reload như blob URL)
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = () => reject(new Error('Không thể đọc tệp'));
-          reader.readAsDataURL(file);
-        });
-
-        // 4. Kiểm tra thời lượng video tối đa 10 phút (600s) — dùng Data URL, không dùng object URL
-        let duration: number | undefined;
-        if (file.type.startsWith('video/')) {
-          try {
-            const videoDuration = await new Promise<number>((resolve, reject) => {
-              const videoElem = document.createElement('video');
-              videoElem.preload = 'metadata';
-              videoElem.onloadedmetadata = () => resolve(videoElem.duration);
-              videoElem.onerror = () => reject('Không thể đọc thông tin video');
-              videoElem.src = dataUrl;
-            });
-
-            if (videoDuration > 600.5) {
-              const error = `Video "${file.name}" dài ${Math.round(videoDuration / 60)} phút. Quy định video hiện trường tối đa 10 phút để đảm bảo truyền tải ổn định.`;
-              errors.push(error);
-              continue;
-            }
-            duration = Math.round(videoDuration);
-          } catch {
-            duration = 180;
-          }
-        }
-
-        const newAtt: Attachment = {
-          id: `att-upload-${Date.now()}-${i}`,
-          taskId: task.id,
-          projectId: task.projectId,
-          type: isPdf ? 'document' : file.type.startsWith('video/') ? 'video' : 'image',
-          name: safeName,
-          size: file.size,
-          duration,
-          url: dataUrl,
-          uploadedBy: currentUser.id,
-          createdAt: new Date().toISOString(),
-        };
-        newAttachmentsList.push(newAtt);
+      for (const file of files) {
+        setUploadName(file.name);
+        try {
+          const attachment = await prepareEvidence(file, task, currentUser.id);
+          setAttachments(current => [...current, attachment]);
+        } catch (error) { errors.push(file.name + ' — ' + (error instanceof Error ? error.message : 'Tải thất bại.')); }
       }
     } finally {
       setIsProcessingFiles(false);
+      setUploadName('');
+      if (errors.length) setErrorMessage(errors.join(' · '));
     }
-
-    if (errors.length > 0) {
-      const joined = errors.join(' ');
-      setErrorMessage(joined);
-      toast.error(joined);
-    }
-    if (newAttachmentsList.length > 0) {
-      setAttachments((curr) => [...curr, ...newAttachmentsList]);
-    }
-
-    // reset input
-    e.target.value = '';
   };
 
   const handleRemoveAttachment = (id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!note.trim()) {
-      toast.error('Vui lòng nhập ghi chú hiện trường.');
+    if (isSubmitting || isProcessingFiles) return;
+    if (!note.trim() || (hasIncident && !incidentTitle.trim())) {
+      toast.error('Điền ghi chú hiện trường và tiêu đề sự cố nếu có.');
       return;
     }
-
     setIsSubmitting(true);
-    setTimeout(() => {
-      updateTaskProgress(task.id, {
-        note: note.trim().slice(0, 2000),
-        progress,
-        attachments,
-        weather: weather || undefined,
-        manpower: manpower || undefined,
-        logDate: logDate || undefined,
-      });
-
-      // If there's an incident reported
-      if (hasIncident && incidentTitle.trim()) {
-        addIncident(task.id, {
-          title: incidentTitle.trim().slice(0, 200),
-          type: incidentType,
-          severity: incidentSeverity,
-          description: incidentDescription.trim() || 'Phát sinh trở ngại ghi nhận tại hiện trường.',
-          solution: incidentSolution.trim() || undefined,
-          status: 'open',
-          reportedBy: currentUser.name,
-        });
-        toast.warning('Đã ghi nhận mục phát sinh hiện trường mới!', {
-          description: `Thông báo đã gửi tới Thầy Vương và Lãnh đạo giám sát.`,
-        });
-      }
-
-      if (progress === 100) {
-        toast.success('Đã gửi báo cáo hoàn thành 100%!', {
-          description: 'Nhiệm vụ đã chuyển sang trạng thái "Chờ duyệt" và thông báo tới Chủ trì dự án.',
-        });
-      } else {
-        toast.success(`Đã cập nhật tiến độ nhiệm vụ lên ${progress}%!`);
-      }
-
-      setIsSubmitting(false);
-      onSuccess?.();
-      onClose();
-    }, 350);
+    const ok = await report(task.id, { progress, note, attachments, weather, manpower, logDate }, hasIncident ? {
+      title: incidentTitle.trim(), type: incidentType, severity: incidentSeverity,
+      description: incidentDescription.trim(), solution: incidentSolution.trim(), status: 'open', reportedBy: currentUser.name,
+    } : undefined);
+    setIsSubmitting(false);
+    if (!ok) return;
+    toast.success(progress === 100 ? 'Đã gửi báo cáo hoàn thành, đang chờ chủ trì duyệt.' : 'Đã lưu báo cáo tiến độ.');
+    onSuccess?.();
+    onClose();
   };
 
   const footer = (
@@ -213,7 +118,7 @@ export function TaskUpdateModal({ task, onClose, onSuccess }: TaskUpdateModalPro
         <button
           type="submit"
           form="update-form"
-          disabled={isSubmitting}
+          disabled={isSubmitting || isProcessingFiles}
           className="btn-primary"
         >
           <Send className="w-4 h-4" />
@@ -239,7 +144,7 @@ export function TaskUpdateModal({ task, onClose, onSuccess }: TaskUpdateModalPro
             <CheckCircle2 className="w-5 h-5 shrink-0" />
             <div>
               <strong className="block font-bold">Nhiệm vụ này đã được nghiệm thu</strong>
-              Hạng mục đã đạt 100% nghiệm thu kỹ thuật và được khóa chỉnh sửa.
+              Nhiệm vụ đang chờ duyệt hoặc đã nghiệm thu.
             </div>
           </div>
         )}
@@ -296,7 +201,7 @@ export function TaskUpdateModal({ task, onClose, onSuccess }: TaskUpdateModalPro
                   { value: '25', label: '25%' },
                   { value: '50', label: '50%' },
                   { value: '75', label: '75%' },
-                  { value: '100', label: '100% Nghiệm thu' },
+                  { value: '100', label: '100% · Gửi duyệt' },
                 ]}
               />
 
@@ -442,7 +347,7 @@ export function TaskUpdateModal({ task, onClose, onSuccess }: TaskUpdateModalPro
             {/* Attachments Upload Section */}
             <div>
               <label className="lbl">
-                Đính kèm ảnh / video / tài liệu PDF — biên bản, CO/CQ (Tối đa 1,5MB/tệp — demo, video ≤ 10 phút)
+                Ảnh, video và PDF · {sharedWorkspace ? '50 MB/tệp' : '1,5 MB/tệp sau khi nén'} · Video tối đa 10 phút
               </label>
 
               {/* Hidden File Inputs */}
@@ -466,6 +371,7 @@ export function TaskUpdateModal({ task, onClose, onSuccess }: TaskUpdateModalPro
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
+                  disabled={isProcessingFiles || isSubmitting}
                   onClick={() => fileInputRef.current?.click()}
                   className="p-4 rounded-2xl border-2 border-dashed border-line dark:border-night-line hover:border-emerald-400 bg-[#F8FAFC] dark:bg-night-line/30 text-center transition-colors flex flex-col items-center justify-center gap-1.5 cursor-pointer"
                 >
@@ -478,6 +384,7 @@ export function TaskUpdateModal({ task, onClose, onSuccess }: TaskUpdateModalPro
 
                 <button
                   type="button"
+                  disabled={isProcessingFiles || isSubmitting}
                   onClick={() => cameraInputRef.current?.click()}
                   className="p-4 rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/15 text-center transition-colors flex flex-col items-center justify-center gap-1.5 cursor-pointer"
                 >
@@ -493,7 +400,7 @@ export function TaskUpdateModal({ task, onClose, onSuccess }: TaskUpdateModalPro
               {isProcessingFiles && (
                 <div className="mt-3 p-3 rounded-xl bg-slate-100 dark:bg-night-line/50 border border-line dark:border-night-line">
                   <span className="text-xs font-semibold text-ink dark:text-slate-300">
-                    Đang xử lý tệp...
+                    Đang xử lý {uploadName}…
                   </span>
                 </div>
               )}
@@ -502,7 +409,7 @@ export function TaskUpdateModal({ task, onClose, onSuccess }: TaskUpdateModalPro
               {attachments.length > 0 && (
                 <div className="mt-3 space-y-2">
                   <span className="lbl">
-                    Minh chứng chuẩn bị gửi ({attachments.length})
+                    {sharedWorkspace ? 'Đã tải lên kho minh chứng' : 'Đã chuẩn bị'} ({attachments.length})
                   </span>
                   <div className="grid grid-cols-2 gap-2">
                     {attachments.map((att) => (

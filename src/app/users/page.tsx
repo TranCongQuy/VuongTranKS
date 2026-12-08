@@ -8,6 +8,7 @@ import { RowMenu } from '@/components/ui/RowMenu';
 import { Switch } from '@/components/ui/Switch';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Avatar, EmptyState } from '@/components/ui/cards';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { useConstructionStore } from '@/lib/store';
 import { Role, User } from '@/lib/types';
 import {
@@ -28,9 +29,9 @@ import { normalizeSearch } from '@/lib/utils';
 export default function UsersPage() {
   const currentUser = useConstructionStore((s) => s.currentUser);
   const users = useConstructionStore((s) => s.users);
-  const updateUserStatus = useConstructionStore((s) => s.updateUserStatus);
-  const updateUser = useConstructionStore((s) => s.updateUser);
-  const addUser = useConstructionStore((s) => s.addUser);
+  const updateUserStatus = workspaceCommand('updateUserStatus');
+  const updateUser = workspaceCommand('updateUser');
+  const addUser = workspaceCommand('addUser');
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -63,13 +64,13 @@ export default function UsersPage() {
     );
   }
 
-  const handleToggleLock = (user: User) => {
+  const handleToggleLock = async (user: User) => {
     if (user.id === currentUser.id) {
       toast.error('Bạn không thể tự khóa tài khoản quản trị viên hiện tại!');
       return;
     }
     const nextStatus = !user.isActive;
-    updateUserStatus(user.id, nextStatus);
+    if (!await updateUserStatus(user.id, nextStatus)) return;
     toast.success(
       nextStatus ? `Đã mở khóa tài khoản ${user.name}` : `Đã khóa tài khoản ${user.name}`,
       {
@@ -80,14 +81,14 @@ export default function UsersPage() {
     );
   };
 
-  const handleAddUser = (e: React.FormEvent) => {
+  const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim() || !formData.email.trim()) {
       toast.error('Vui lòng điền họ tên và email hợp lệ.');
       return;
     }
 
-    addUser(formData);
+    if (!await addUser(formData)) return;
     toast.success(`Đã thêm thành viên mới: ${formData.name}`);
     setShowAddModal(false);
     setFormData({
@@ -102,11 +103,11 @@ export default function UsersPage() {
     });
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
 
-    updateUser(editingUser.id, editingUser);
+    if (!await updateUser(editingUser.id, editingUser)) return;
     toast.success('Đã cập nhật thông tin người dùng.');
     setEditingUser(null);
   };
@@ -167,6 +168,7 @@ export default function UsersPage() {
                               )}
                             </div>
                             <div className="text-[11px] text-ink-soft truncate">{u.title}</div>
+                            <span className="text-xs text-ink-soft">Mã hồ sơ · {u.id}</span>
                           </div>
                         </div>
                       </td>

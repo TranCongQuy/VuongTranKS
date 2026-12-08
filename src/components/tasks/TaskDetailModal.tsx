@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import {
   Task,
   TaskStatus,
@@ -8,16 +7,16 @@ import {
   INCIDENT_SEVERITY_CONFIG,
   INCIDENT_STATUS_CONFIG,
 } from '@/lib/types';
+import { workspaceCommand } from '@/lib/workspace-client';
+import { EvidencePreview } from './EvidencePreview';
 import { useConstructionStore } from '@/lib/store';
 import {
-  X,
   AlertTriangle,
   ShieldCheck,
   Edit3,
   FileText,
   CheckSquare,
   Film,
-  Image as ImageIcon,
   Printer,
 } from 'lucide-react';
 import { formatDateVN, formatDateTimeVN, getRelativeDueLabel } from '@/lib/utils';
@@ -25,7 +24,6 @@ import { toast } from 'sonner';
 import { Modal } from '@/components/ui/Modal';
 import { ProgressBar } from '@/components/ui/cards';
 import { StatusBadge, type BadgeTone } from '@/components/ui/StatusBadge';
-import { IconBtn } from '@/components/ui/RowMenu';
 
 interface TaskDetailModalProps {
   task: Task | null;
@@ -59,10 +57,9 @@ export function TaskDetailModal({
   const taskUpdates = useConstructionStore((s) => s.taskUpdates);
   const attachments = useConstructionStore((s) => s.attachments);
   const currentUser = useConstructionStore((s) => s.currentUser);
-  const toggleSubtask = useConstructionStore((s) => s.toggleSubtask);
-  const updateIncidentStatus = useConstructionStore((s) => s.updateIncidentStatus);
+  const toggleSubtask = workspaceCommand('toggleSubtask');
+  const updateIncidentStatus = workspaceCommand('updateIncidentStatus');
 
-  const [selectedMedia, setSelectedMedia] = useState<string | null>(null);
 
   if (!task) return null;
 
@@ -84,7 +81,7 @@ export function TaskDetailModal({
             onOpenApproval?.(task);
           },
         }
-      : currentUser.role === 'assignee' && task.assigneeId === currentUser.id && task.status !== 'approved'
+      : currentUser.role === 'assignee' && task.assigneeId === currentUser.id && !['approved', 'submitted'].includes(task.status)
         ? {
             label: 'Báo cáo tiến độ mới',
             icon: <Edit3 className="w-4 h-4" />,
@@ -200,7 +197,7 @@ export function TaskDetailModal({
                     <input
                       type="checkbox"
                       checked={st.completed}
-                      disabled={task.status === 'approved' || currentUser.role === 'leader'}
+                      disabled={['submitted', 'approved'].includes(task.status) || (currentUser.role !== 'admin' && task.assigneeId !== currentUser.id)}
                       onChange={() => toggleSubtask(task.id, st.id)}
                       className="rounded border-slate-300 accent-pine-600 w-4 h-4"
                     />
@@ -266,8 +263,8 @@ export function TaskDetailModal({
                         {currentUser.role !== 'leader' && inc.status !== 'resolved' && (
                           <button
                             type="button"
-                            onClick={() => {
-                              updateIncidentStatus(task.id, inc.id, 'resolved', 'Đã xử lý khắc phục hoàn tất.');
+                            onClick={async () => {
+                              if (!await updateIncidentStatus(task.id, inc.id, 'resolved', 'Đã xử lý khắc phục hoàn tất.')) return;
                               toast.success('Đã cập nhật mục phát sinh thành: Đã xử lý xong');
                             }}
                             className="btn-quiet text-pine-700 dark:text-pine-500 font-bold shrink-0"
@@ -302,38 +299,7 @@ export function TaskDetailModal({
                 Hình ảnh &amp; Video minh chứng hiện trường ({taskAttachments.length})
               </h4>
               <div className="grid grid-cols-2 gap-3">
-                {taskAttachments.map((att) => (
-                  <div
-                    key={att.id}
-                    onClick={() => setSelectedMedia(att.url)}
-                    className="group relative rounded-[20px] overflow-hidden border border-line dark:border-night-line bg-navy-950 cursor-pointer hover:shadow-md transition-all"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={att.url}
-                      alt={att.name}
-                      className="w-full h-32 object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <div className="absolute top-2 left-2 flex items-center gap-1">
-                      {att.type === 'video' ? (
-                        <span className="px-2 py-0.5 rounded-lg bg-black/70 backdrop-blur-md text-amber-300 text-[10px] font-bold font-tabular flex items-center gap-1 border border-amber-400/30">
-                          <Film className="w-3 h-3" />
-                          {att.duration ? `${Math.floor(att.duration / 60)}:${(att.duration % 60).toString().padStart(2, '0')}` : 'Video'}
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-lg bg-black/70 backdrop-blur-md text-sky-400 text-[10px] font-bold font-tabular flex items-center gap-1 border border-white/20">
-                          <ImageIcon className="w-3 h-3" /> Ảnh
-                        </span>
-                      )}
-                    </div>
-                    <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/90 to-transparent text-white">
-                      <p className="text-xs font-semibold truncate">{att.name}</p>
-                      {att.caption && (
-                        <p className="text-[10px] text-slate-300 line-clamp-1">{att.caption}</p>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                {taskAttachments.map(att => <EvidencePreview key={att.id} file={att} />)}
               </div>
             </div>
           )}
@@ -376,27 +342,6 @@ export function TaskDetailModal({
         </div>
       </Modal>
 
-      {/* Lightbox Preview — logic giữ nguyên, nút đóng = IconBtn */}
-      {selectedMedia && (
-        <div
-          onClick={() => setSelectedMedia(null)}
-          className="fixed inset-0 z-[80] bg-navy-950/85 flex items-center justify-center p-4 animate-in fade-in"
-        >
-          <div className="relative max-w-2xl w-full bg-navy-950 rounded-[20px] overflow-hidden p-2">
-            <div className="absolute top-4 right-4 z-10 [&_button]:bg-black/60 [&_button]:text-white [&_button]:hover:bg-black/80 [&_button]:hover:text-white [&_button]:rounded-full">
-              <IconBtn label="Đóng xem ảnh" onClick={() => setSelectedMedia(null)}>
-                <X className="w-5 h-5" />
-              </IconBtn>
-            </div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={selectedMedia}
-              alt="Minh chứng"
-              className="w-full max-h-[75vh] object-contain rounded-2xl"
-            />
-          </div>
-        </div>
-      )}
     </>
   );
 }

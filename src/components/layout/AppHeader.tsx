@@ -23,6 +23,10 @@ import {
 import { toast } from 'sonner';
 import { IconBtn } from '@/components/ui/RowMenu';
 import { Avatar } from '@/components/ui/cards';
+import { supabase } from '@/lib/supabase';
+import { sharedWorkspace } from '@/lib/workspace-mode';
+import { clearWorkspace } from '@/lib/workspace-client';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { useConstructionStore } from '@/lib/store';
 import { formatDateTimeVN } from '@/lib/utils';
 import type { User } from '@/lib/types';
@@ -52,8 +56,8 @@ export function AppHeader({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }
   const theme = useConstructionStore((s) => s.theme);
   const toggleTheme = useConstructionStore((s) => s.toggleTheme);
   const notifications = useConstructionStore((s) => s.notifications);
-  const markNotificationAsRead = useConstructionStore((s) => s.markNotificationAsRead);
-  const markAllNotificationsAsRead = useConstructionStore((s) => s.markAllNotificationsAsRead);
+  const markNotificationAsRead = workspaceCommand('markNotificationAsRead');
+  const markAllNotificationsAsRead = workspaceCommand('markAllNotificationsAsRead');
 
   const otherUsers = users.filter((u) => u.isActive && u.id !== currentUser.id);
 
@@ -65,9 +69,13 @@ export function AppHeader({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }
     });
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setShowUserMenu(false);
-    logout();
+    if (sharedWorkspace) {
+      const result = await supabase?.auth.signOut({ scope: 'local' });
+      if (result?.error) { toast.error('Đăng xuất thất bại.'); return; }
+      clearWorkspace();
+    } else logout();
     router.push('/login');
   };
 
@@ -175,7 +183,7 @@ export function AppHeader({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }
                   </div>
                   {unreadCount > 0 && (
                     <button
-                      onClick={markAllNotificationsAsRead}
+                      onClick={() => void markAllNotificationsAsRead()}
                       className="btn-quiet !text-indigo-600 dark:!text-indigo-300"
                     >
                       <Check className="w-3 h-3" />
@@ -299,7 +307,7 @@ export function AppHeader({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }
                   </Link>
                 </div>
 
-                {/* Chuyển vai trò (Demo) */}
+                {!sharedWorkspace && <>
                 <div className="px-3.5 pt-2 pb-1 border-t border-line dark:border-night-line">
                   <div className="eyebrow flex items-center gap-1.5">
                     <ArrowLeftRight className="w-3 h-3" />
@@ -325,7 +333,7 @@ export function AppHeader({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }
                       </button>
                     ))
                   )}
-                </div>
+                </div></>}
 
                 <div className="p-1.5 border-t border-line dark:border-night-line">
                   <button

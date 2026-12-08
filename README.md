@@ -25,7 +25,24 @@ Hệ thống Web điều hành và giám sát kỹ thuật chuyên dụng cho 16
 3. Chủ trì vào **Hàng đợi xử lý** để duyệt hoặc trả báo cáo. Biên bản nghiệm thu có thể in từ nhiệm vụ đã duyệt.
 4. Lãnh đạo xem các gói đã được cấp quyền, theo dõi báo cáo và gửi chỉ đạo trong hồ sơ gói.
 
-Đăng nhập và OTP là chức năng mô phỏng. Dữ liệu nghiệp vụ hiện được giữ theo trình duyệt bằng Zustand và localStorage.
+### Dùng chung giữa laptop và điện thoại
+
+1. Trong Supabase SQL Editor, chạy [migration cho không gian chung](supabase/migrations/202612080001_shared_workspace.sql). Migration tạo bảng `pxu_workspace` và bucket riêng `pxu-evidence`. Chỉ backend Next.js được ghi bảng. Ảnh, video và PDF được tải trực tiếp bằng liên kết ký có thời hạn.
+2. Đặt `NEXT_PUBLIC_PXU_MODE=shared`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` và `SUPABASE_SERVICE_ROLE_KEY` trong môi trường của ứng dụng. Khóa service role chỉ dùng trên máy chủ. Build lại sau khi đổi biến `NEXT_PUBLIC_*`.
+3. Tạo tài khoản đã xác nhận trong Supabase Auth bằng email và mật khẩu. Quản trị viên Supabase liên kết UUID của từng tài khoản thật với mã hồ sơ PXU qua `app_metadata.pxu_user_id`. Ví dụ chạy câu SQL sau trong SQL Editor sau khi thay UUID bằng UUID tài khoản của chủ trì.
+
+   ```sql
+   update auth.users
+   set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+       || jsonb_build_object('pxu_user_id', 'usr-admin')
+   where id = '<UUID của tài khoản chủ trì>'::uuid;
+   ```
+
+   Liên kết một tài khoản Auth riêng cho mỗi người. Các mã hồ sơ ban đầu gồm `usr-admin`, `usr-assignee`, `usr-leader-1` và `usr-leader-2`. Mã của người mới xuất hiện trong trang **Nhân sự**. Thêm hồ sơ PXU và tạo tài khoản Auth là hai thao tác riêng.
+4. Chủ trì đăng nhập đầu tiên để khởi tạo danh mục gói thầu từ dữ liệu có trong mã nguồn. Lịch sử nhiệm vụ, báo cáo, thông báo và minh chứng dùng chung bắt đầu trống. Dữ liệu đã nhập trong trình duyệt trước đây vẫn mở được ở chế độ demo. Kiểm tra thông tin gói và quyền thành viên trước khi giao việc.
+5. Các thiết bị mở cùng địa chỉ triển khai. Sau khi ghi thành công, thiết bị hiện tại cập nhật ngay. Thiết bị khác tải thay đổi khi quay lại cửa sổ hoặc trong vòng khoảng 10 giây khi tab đang hiển thị. Nếu hai người ghi cùng phiên bản dữ liệu, ứng dụng yêu cầu người đến sau kiểm tra lại.
+
+Dùng `NEXT_PUBLIC_PXU_MODE=demo` để mở bản mô phỏng cục bộ. Khi dùng tài khoản thật, ứng dụng không tự chuyển sang demo nếu mất kết nối. Chạy `npm test` để kiểm tra luồng giao việc, báo cáo có minh chứng, trả lại, duyệt, giới hạn quyền và xử lý ghi đồng thời bằng dịch vụ thử cô lập.
 
 ## 2. Quy trình 9 Bước Quản lý Gói thầu Chuẩn hóa
 
@@ -113,7 +130,7 @@ Mỗi gói thầu tại Đại học Phú Xuân tuân thủ vòng đời 9 bư�
 ## 5. Hướng dẫn Cài đặt & Vận hành
 
 ### Yêu cầu môi trường
-- **Node.js**: Phiên bản 18 trở lên (khuyến nghị 20+)
+- **Node.js**: Dùng Node.js 22 hoặc 24 để chạy và kiểm thử.
 - **Trình quản lý gói**: `npm`, `yarn`, `pnpm` hoặc `bun`
 
 ### Cài đặt dependencies
@@ -155,4 +172,4 @@ Dự án đã được rà soát và tinh giản toàn diện theo nguyên tắc
 - **Kết quả kiểm thử**:
   - `npm run lint`: **0 lỗi, 0 cảnh báo**.
   - `npx tsc --noEmit`: **0 lỗi biên dịch TypeScript**.
-  - `npm run build`: **Biên dịch và prerender thành công 16/16 routes**.
+  - Các trang nghiệp vụ được phục vụ động theo phiên đăng nhập.

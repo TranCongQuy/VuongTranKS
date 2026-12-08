@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Task, TaskStatus, TASK_STATUS_CONFIG } from '@/lib/types';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { useConstructionStore } from '@/lib/store';
 import {
   Calendar,
@@ -40,7 +41,7 @@ export function TaskKanbanView({
   isReadOnly = false,
 }: TaskKanbanViewProps) {
   const currentUser = useConstructionStore((s) => s.currentUser);
-  const moveTaskStatus = useConstructionStore((s) => s.moveTaskStatus);
+  const moveTaskStatus = workspaceCommand('moveTaskStatus');
   const users = useConstructionStore((s) => s.users);
 
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
@@ -55,13 +56,24 @@ export function TaskKanbanView({
     e.preventDefault();
   };
 
-  const handleDrop = (e: React.DragEvent, targetStatus: TaskStatus) => {
+  const handleDrop = async (e: React.DragEvent, targetStatus: TaskStatus) => {
     e.preventDefault();
     const taskId = e.dataTransfer.getData('text/plain') || draggedTaskId;
     if (!taskId) return;
 
     const task = tasks.find((t) => t.id === taskId);
-    if (!task) return;
+    if (isReadOnly || !task || task.status === targetStatus) return;
+    setDraggedTaskId(null);
+    if (targetStatus === 'approved' || targetStatus === 'returned') {
+      if (currentUser.role === 'admin' && task.status === 'submitted') onOpenApproval(task);
+      else toast.error('Chỉ chủ trì được xem xét nhiệm vụ đang chờ duyệt.');
+      return;
+    }
+    if (targetStatus === 'submitted') {
+      if (currentUser.role === 'assignee' && currentUser.id === task.assigneeId && task.status !== 'approved') onOpenUpdate(task);
+      else toast.error('Người phụ trách cần gửi báo cáo hoàn thành.');
+      return;
+    }
 
     if (task.status === 'approved') {
       toast.error('Nhiệm vụ đã nghiệm thu không thể thay đổi trạng thái.');
@@ -69,13 +81,7 @@ export function TaskKanbanView({
       return;
     }
 
-    if ((targetStatus === 'approved' || targetStatus === 'returned') && currentUser.role !== 'admin') {
-      toast.error('Chỉ Quản trị viên (Chỉ huy trưởng) mới có quyền duyệt hoặc trả lại nhiệm vụ.');
-      setDraggedTaskId(null);
-      return;
-    }
-
-    const success = moveTaskStatus(taskId, targetStatus);
+    const success = await moveTaskStatus(taskId, targetStatus);
     if (success) {
       toast.success(`Đã chuyển trạng thái sang "${TASK_STATUS_CONFIG[targetStatus].label}"`);
     } else {

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Building2, ClipboardCheck, FileText, FolderKanban, History, LayoutDashboard, ListTodo, MessageSquare, Plus, Settings, Users, X } from 'lucide-react';
+import { sharedWorkspace } from '@/lib/workspace-mode';
 import { useConstructionStore } from '@/lib/store';
 import type { Role } from '@/lib/types';
 
@@ -62,7 +63,7 @@ export function AppSidebar({ onClose }: { onClose?: () => void }) {
       </nav>
       <div className="border-t border-white/10 px-4 py-4">
         <div className="truncate text-sm font-semibold">{user.name}</div>
-        <div className="mt-1 text-xs text-slate-300">{roleLabels[user.role]} · Dữ liệu trình duyệt</div>
+        <div className="mt-1 text-xs text-slate-300">{roleLabels[user.role]} · {sharedWorkspace ? 'Dữ liệu dùng chung' : 'Dữ liệu trình duyệt'}</div>
       </div>
     </aside>
   );

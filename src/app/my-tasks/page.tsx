@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, ClipboardList, Plus, Search } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { TaskDetailModal } from '@/components/tasks/TaskDetailModal';
@@ -26,7 +26,10 @@ export default function MyTasksPage() {
   const [dismissedLink, setDismissedLink] = useState<string | null>(null);
   const [taskId, setTaskId] = useState('');
   const [updateId, setUpdateId] = useState('');
-  const [filter, setFilter] = useState<Filter>('open');
+  const router = useRouter();
+  const raw = params.get('view');
+  const filter: Filter = raw === 'late' || raw === 'soon' || raw === 'review' || raw === 'approved' || raw === 'all' ? raw : 'open';
+  const setFilter = (next: Filter) => router.replace('/my-tasks?view=' + next, { scroll: false });
   const [query, setQuery] = useState('');
 
   if (user.role === 'leader') return <AppShell><EmptyState title="Công việc cá nhân dành cho người thực hiện"><Link href="/projects" className="btn-ghost">Xem gói thầu</Link></EmptyState></AppShell>;

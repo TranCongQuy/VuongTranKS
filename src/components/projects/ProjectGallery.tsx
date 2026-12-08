@@ -12,7 +12,6 @@ import {
   ChevronRight,
   X,
   Play,
-  Pause,
   Maximize2,
   FileText,
 } from 'lucide-react';
@@ -34,7 +33,6 @@ export function ProjectGallery({ projectId, tasks }: ProjectGalleryProps) {
   const [selectedTaskFilter, setSelectedTaskFilter] = useState<string>('all');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [isPlayingVideo, setIsPlayingVideo] = useState(true);
 
   const projectAttachments = attachments.filter((a) => a.projectId === projectId);
 
@@ -153,14 +151,13 @@ export function ProjectGallery({ projectId, tasks }: ProjectGalleryProps) {
                 }}
                 className="group relative rounded-[20px] overflow-hidden bg-navy-950 border border-line dark:border-night-line shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer flex flex-col"
               >
-                {/* Image / Video preview */}
                 <div className="relative h-48 w-full overflow-hidden">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.url}
-                    alt={item.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
+                  {item.type === 'image' ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={item.url} alt={item.name} className="h-full w-full object-cover" />
+                  ) : item.type === 'video' && !item.url.startsWith('data:image/') ?
+                    <video src={item.url} preload="metadata" muted className="h-full w-full object-cover" /> :
+                    <div className="grid h-full place-items-center text-white"><FileText /></div>}
                   <div className="absolute inset-0 bg-black/20 group-hover:bg-black/0 transition-colors" />
 
                   {/* Top Type Badge */}
@@ -169,7 +166,7 @@ export function ProjectGallery({ projectId, tasks }: ProjectGalleryProps) {
                       {item.type === 'video' ? (
                         <>
                           <Video className="w-3 h-3 text-gold-400" />
-                          <span>CLIP {item.duration || 7}s</span>
+                          <span>VIDEO {item.duration ? item.duration + 's' : ''}</span>
                         </>
                       ) : item.type === 'document' ? (
                         <>
@@ -274,34 +271,8 @@ export function ProjectGallery({ projectId, tasks }: ProjectGalleryProps) {
                 <p className="text-xs text-slate-400 mt-1">Tài liệu PDF (biên bản / CO-CQ) — tải xuống để xem nội dung.</p>
                 <a href={currentAttachment.url} download={currentAttachment.name} className="btn-primary inline-flex mt-4">Tải tài liệu PDF</a>
               </div>
-            ) : currentAttachment.type === 'video' ? (
-              <div className="relative rounded-[20px] overflow-hidden border border-night-line bg-navy-950 shadow-2xl flex flex-col items-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={currentAttachment.url}
-                  alt={currentAttachment.name}
-                  style={{ transform: `scale(${zoomLevel})` }}
-                  className="max-h-[60vh] object-contain transition-transform"
-                />
-                {/* Video controls simulation */}
-                <div className="w-full bg-night-card border-t border-night-line p-3 flex items-center justify-between text-xs text-slate-300">
-                  <div className="flex items-center gap-3">
-                    <IconBtn
-                      label={isPlayingVideo ? 'Tạm dừng' : 'Phát'}
-                      onClick={() => setIsPlayingVideo(!isPlayingVideo)}
-                      className="bg-indigo-500 text-white hover:bg-indigo-600 hover:text-white rounded-lg"
-                    >
-                      {isPlayingVideo ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                    </IconBtn>
-                    <span className="font-tabular text-gold-400">
-                      00:0{isPlayingVideo ? 4 : 0} / 00:0{currentAttachment.duration || 7}
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-slate-400">
-                    Video chuẩn kiểm định hiện trường (≤ 10 giây)
-                  </span>
-                </div>
-              </div>
+            ) : currentAttachment.type === 'video' && !currentAttachment.url.startsWith('data:image/') ? (
+              <video controls preload="metadata" src={currentAttachment.url} className="max-h-[75vh] max-w-full" />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
               <img

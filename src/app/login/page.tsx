@@ -1,12 +1,16 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Building2, HardHat, LayoutDashboard, ShieldCheck } from 'lucide-react';
 import { Avatar } from '@/components/ui/cards';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useConstructionStore } from '@/lib/store';
 import type { Role, User } from '@/lib/types';
+
+import { sharedWorkspace } from '@/lib/workspace-mode';
+import { supabase } from '@/lib/supabase';
+import { refreshWorkspace } from '@/lib/workspace-client';
 
 const groups: { role: Role; title: string; icon: typeof HardHat }[] = [
   { role: 'admin', title: 'Chủ trì', icon: ShieldCheck },
@@ -15,6 +19,41 @@ const groups: { role: Role; title: string; icon: typeof HardHat }[] = [
 ];
 
 export default function LoginPage() {
+  return sharedWorkspace ? <SharedLogin /> : <DemoLogin />;
+}
+
+function SharedLogin() {
+  const router = useRouter();
+  const authenticated = useConstructionStore(s => s.isAuthenticated);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  useEffect(() => { if (authenticated) router.replace('/'); }, [authenticated, router]);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setPending(true);
+    setError('');
+    try {
+      if (!supabase) throw new Error('Thiếu cấu hình Supabase.');
+      const result = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (result.error) throw new Error(result.error.status === 400 ? 'Email hoặc mật khẩu chưa đúng.' : 'Không kết nối được dịch vụ đăng nhập.');
+      await refreshWorkspace(true);
+      router.replace('/');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Đăng nhập thất bại.'); }
+    finally { setPending(false); }
+  }
+  return <main className="flex min-h-dvh items-center justify-center bg-cream p-4 dark:bg-night">
+    <form onSubmit={submit} className="card w-full max-w-md space-y-5 p-6 sm:p-8">
+      <p className="eyebrow">Đại học Phú Xuân</p><h1 className="text-2xl font-bold">Quản lý công trình PXU</h1>
+      <label className="block"><span className="lbl">Email công việc</span><input className="input" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+      <label className="block"><span className="lbl">Mật khẩu</span><input className="input" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
+      {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+      <button disabled={pending} className="btn-primary w-full">{pending ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+    </form></main>;
+}
+
+function DemoLogin() {
   const router = useRouter();
   const users = useConstructionStore((state) => state.users);
   const loginAs = useConstructionStore((state) => state.loginAs);

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { Be_Vietnam_Pro } from 'next/font/google';
 import './globals.css';
+import { sharedWorkspace } from '@/lib/workspace-mode';
 import { AppProvider } from '@/components/providers/AppProvider';
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -10,6 +11,9 @@ const beVietnamPro = Be_Vietnam_Pro({
   variable: '--font-bvp',
   display: 'swap',
 });
+
+// Workspace pages are served per session; their business data is never prerendered.
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Quản lý Dự án PXU | Giao việc, Giám sát & Báo cáo Công trình',
@@ -29,7 +33,7 @@ export default function RootLayout({
             __html: `
               (function() {
                 try {
-                  var stored = localStorage.getItem('pxu_taskmaster_store_v7');
+                  var stored = localStorage.getItem('${sharedWorkspace ? 'pxu_preferences' : 'pxu_taskmaster_store_v7'}');
                   if (stored) {
                     var parsed = JSON.parse(stored);
                     if (parsed && parsed.state && parsed.state.theme === 'dark') {

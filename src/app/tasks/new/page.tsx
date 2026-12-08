@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, SectionCard } from '@/components/ui/cards';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { useConstructionStore } from '@/lib/store';
 import type { TaskPriority } from '@/lib/types';
 import { formatDateVN } from '@/lib/utils';
@@ -22,7 +23,7 @@ export default function NewTaskPage() {
   const role = useConstructionStore((state) => state.currentUser.role);
   const projects = useConstructionStore((state) => state.projects);
   const users = useConstructionStore((state) => state.users);
-  const addTask = useConstructionStore((state) => state.addTask);
+  const addTask = workspaceCommand('addTask');
   const [projectId, setProjectId] = useState(params.get('projectId') ?? '');
   const [assigneeId, setAssigneeId] = useState('');
   const [title, setTitle] = useState('');
@@ -30,6 +31,7 @@ export default function NewTaskPage() {
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [startDate, setStartDate] = useState(() => localDate(new Date()));
   const [dueDate, setDueDate] = useState('');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   if (role !== 'admin') return <AppShell><EmptyState title="Chỉ chủ trì có thể giao việc"><Link href="/" className="btn-ghost">Về tổng quan</Link></EmptyState></AppShell>;
@@ -39,7 +41,7 @@ export default function NewTaskPage() {
   const members = users.filter((user) => user.role === 'assignee' && user.isActive && project?.memberIds.includes(user.id));
   const assignee = members.find((user) => user.id === assigneeId);
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!project || !assignee || !title.trim() || !startDate || !dueDate) {
       setError('Chọn gói thầu, người phụ trách và điền tên nhiệm vụ cùng thời hạn.');
@@ -49,7 +51,11 @@ export default function NewTaskPage() {
       setError('Hạn hoàn thành phải từ ngày bắt đầu trở đi.');
       return;
     }
-    const id = addTask({ projectId: project.id, assigneeId: assignee.id, title, description, priority, startDate, dueDate, status: 'todo', progress: 0 });
+    if (saving) return;
+    setSaving(true);
+    const id = await addTask({ projectId: project.id, assigneeId: assignee.id, title, description, priority, startDate, dueDate, status: 'todo', progress: 0 });
+    setSaving(false);
+    if (!id) return;
     toast.success(`Đã giao việc cho ${assignee.name}`);
     router.push(`/projects/${project.id}?tab=tasks&taskId=${id}`);
   }
@@ -62,7 +68,7 @@ export default function NewTaskPage() {
       <div className="space-y-5">
         <SectionCard title="Gói thầu và nội dung">
           <div className="grid gap-4">
-            <label><span className="lbl">Gói thầu</span><select className="input" required value={project?.id ?? ''} onChange={(event) => { setProjectId(event.target.value); setAssigneeId(''); }}>
+            <label><span className="lbl">Gói thầu</span><select className="input" aria-label="Gói thầu" required value={project?.id ?? ''} onChange={(event) => { setProjectId(event.target.value); setAssigneeId(''); }}>
               <option value="">Chọn gói thầu</option>{available.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
             </select></label>
             <label><span className="lbl">Tên nhiệm vụ</span><input className="input" required value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} placeholder="Ví dụ: Kiểm tra khối lượng cửa tầng 1" /></label>
@@ -71,7 +77,7 @@ export default function NewTaskPage() {
         </SectionCard>
         <SectionCard title="Người phụ trách và thời hạn">
           <div className="grid gap-4 sm:grid-cols-2">
-            <label><span className="lbl">Người phụ trách</span><select className="input" required value={assignee?.id ?? ''} disabled={!members.length} onChange={(event) => setAssigneeId(event.target.value)}>
+            <label><span className="lbl">Người phụ trách</span><select className="input" aria-label="Người phụ trách" required value={assignee?.id ?? ''} disabled={!members.length} onChange={(event) => setAssigneeId(event.target.value)}>
               <option value="">Chọn người phụ trách</option>{members.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select></label>
             <label><span className="lbl">Mức ưu tiên</span><select className="input" value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}>
@@ -91,7 +97,7 @@ export default function NewTaskPage() {
             <div><dt className="lbl">Hạn hoàn thành</dt><dd>{formatDateVN(dueDate)}</dd></div>
           </dl>
           {error && <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-300">{error}</p>}
-          <button type="submit" disabled={!project || !members.length} className="btn-primary mt-5 w-full"><Plus size={17} /> Giao nhiệm vụ</button>
+          <button type="submit" disabled={saving || !project || !members.length} className="btn-primary mt-5 w-full"><Plus size={17} /> Giao nhiệm vụ</button>
         </SectionCard>
       </aside>
     </form>

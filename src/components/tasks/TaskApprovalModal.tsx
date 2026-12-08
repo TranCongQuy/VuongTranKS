@@ -10,6 +10,8 @@ import {
   Calendar,
 } from 'lucide-react';
 import { formatDateVN } from '@/lib/utils';
+import { workspaceCommand } from '@/lib/workspace-client';
+import { EvidencePreview } from './EvidencePreview';
 import confetti from 'canvas-confetti';
 import { toast } from 'sonner';
 import { Modal } from '@/components/ui/Modal';
@@ -33,11 +35,12 @@ const STATUS_TONE: Record<TaskStatus, BadgeTone> = {
 
 export function TaskApprovalModal({ task, onClose, onSuccess }: TaskApprovalModalProps) {
   const [mode, setMode] = useState<'review' | 'return'>('review');
+  const [reviewedAt] = useState(task?.updatedAt);
   const [returnReason, setReturnReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const approveTask = useConstructionStore((s) => s.approveTask);
-  const returnTask = useConstructionStore((s) => s.returnTask);
+  const approveTask = workspaceCommand('approveTask');
+  const returnTask = workspaceCommand('returnTask');
   const users = useConstructionStore((s) => s.users);
   const projects = useConstructionStore((s) => s.projects);
   const attachments = useConstructionStore((s) => s.attachments);
@@ -63,21 +66,20 @@ export function TaskApprovalModal({ task, onClose, onSuccess }: TaskApprovalModa
     }
   };
 
-  const handleApprove = () => {
+  const handleApprove = async () => {
     setIsSubmitting(true);
-    setTimeout(() => {
-      approveTask(task.id);
+    if (await approveTask(task.id, reviewedAt)) {
       triggerCelebration();
       toast.success('Đã duyệt nghiệm thu nhiệm vụ thành công!', {
         description: `Nhiệm vụ "${task.title}" đã được nghiệm thu và khóa cập nhật.`,
       });
-      setIsSubmitting(false);
       onSuccess?.();
       onClose();
-    }, 400);
+    }
+    setIsSubmitting(false);
   };
 
-  const handleReturn = (e: React.FormEvent) => {
+  const handleReturn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!returnReason.trim()) {
       toast.error('Vui lòng nhập lý do trả lại để kỹ sư biết cần sửa gì.');
@@ -85,15 +87,14 @@ export function TaskApprovalModal({ task, onClose, onSuccess }: TaskApprovalModa
     }
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      returnTask(task.id, returnReason);
+    if (await returnTask(task.id, returnReason, reviewedAt)) {
       toast.warning('Đã trả lại nhiệm vụ kèm lý do', {
         description: `Đã gửi thông báo cho ${assignee?.name || 'kỹ sư'}.`,
       });
-      setIsSubmitting(false);
       onSuccess?.();
       onClose();
-    }, 400);
+    }
+    setIsSubmitting(false);
   };
 
   const footer =
@@ -217,25 +218,7 @@ export function TaskApprovalModal({ task, onClose, onSuccess }: TaskApprovalModa
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {taskAttachments.map((att) => (
-                <div
-                  key={att.id}
-                  className="group relative rounded-2xl overflow-hidden border border-line dark:border-night-line bg-navy-950"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={att.url}
-                    alt={att.name}
-                    className="w-full h-36 object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/90 to-transparent text-white">
-                    <p className="text-xs font-medium truncate">{att.name}</p>
-                    {att.caption && (
-                      <p className="text-[10px] text-slate-300 line-clamp-1">{att.caption}</p>
-                    )}
-                  </div>
-                </div>
-              ))}
+              {taskAttachments.map(att => <EvidencePreview key={att.id} file={att} />)}
             </div>
           )}
         </div>

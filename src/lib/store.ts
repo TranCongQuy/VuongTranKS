@@ -1,4 +1,5 @@
-import { create } from 'zustand';
+import { create, type StateCreator } from 'zustand';
+import { sharedWorkspace } from './workspace-mode';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import {
   User,
@@ -33,7 +34,7 @@ import {
   hasOnlySampleData,
 } from './seed';
 
-interface ConstructionStoreState {
+export interface ConstructionStoreState {
   currentUser: User;
   users: User[];
   projects: Project[];
@@ -91,8 +92,8 @@ interface ConstructionStoreState {
     taskId: string,
     params: { note: string; progress: number; attachments?: Attachment[]; weather?: string; manpower?: string; logDate?: string }
   ) => void;
-  approveTask: (taskId: string) => void;
-  returnTask: (taskId: string, reason: string) => void;
+  approveTask: (taskId: string, reviewedAt?: string) => void;
+  returnTask: (taskId: string, reason: string, reviewedAt?: string) => void;
   moveTaskStatus: (taskId: string, newStatus: TaskStatus) => boolean;
   toggleSubtask: (taskId: string, subtaskId: string) => void;
 
@@ -132,9 +133,7 @@ interface ConstructionStoreState {
   addAuditLog: (action: string, target: string, details: string) => void;
 }
 
-export const useConstructionStore = create<ConstructionStoreState>()(
-  persist(
-    (set, get) => ({
+export const createConstructionState: StateCreator<ConstructionStoreState> = (set, get) => ({
       currentUser: INITIAL_USERS[0], // Default: Thầy Trần Quốc Vương (Admin)
       users: INITIAL_USERS,
       projects: INITIAL_PROJECTS,
@@ -553,8 +552,16 @@ export const useConstructionStore = create<ConstructionStoreState>()(
       },
 
       addTask: (data) => {
+        const state = get();
+        const parent = state.getProjectById(data.projectId);
+        const member = state.users.find(u => u.id === data.assigneeId && u.role === 'assignee' && u.isActive);
+        if (state.currentUser.role !== 'admin' || !parent || !member || !parent.memberIds.includes(member.id) ||
+          !data.title.trim() || !data.startDate || !data.dueDate || data.dueDate < data.startDate) {
+          throw new Error('Thông tin giao việc hoặc quyền người nhận không hợp lệ.');
+        }
+        data = { ...data, status: 'todo', progress: 0 };
         data = { ...data, title: data.title.trim().slice(0, 200), description: data.description.trim().slice(0, 2000) };
-        const newId = `task-${Date.now()}`;
+        const newId = `task-${crypto.randomUUID()}`;
         const now = new Date().toISOString();
         const newTask: Task = {
           ...data,
@@ -608,7 +615,10 @@ export const useConstructionStore = create<ConstructionStoreState>()(
         note = note.trim().slice(0, 2000);
         const { tasks, currentUser } = get();
         const targetTask = tasks.find((t) => t.id === taskId);
-        if (!targetTask) return;
+        if (!targetTask || targetTask.isDeleted || currentUser.role !== 'assignee' ||
+          targetTask.assigneeId !== currentUser.id || !get().canUserAccessProject(currentUser.id, targetTask.projectId) ||
+          ['submitted', 'approved'].includes(targetTask.status) || !note || !Number.isInteger(progress) ||
+          progress < 0 || progress > 100) throw new Error('Không thể gửi báo cáo cho nhiệm vụ này.');
 
         // If progress is 100%, status turns to 'submitted' (Chờ duyệt)
         const nextStatus: TaskStatus = progress === 100 ? 'submitted' : 'in_progress';
@@ -683,10 +693,13 @@ export const useConstructionStore = create<ConstructionStoreState>()(
         );
       },
 
-      approveTask: (taskId) => {
+      approveTask: (taskId, reviewedAt) => {
         const { tasks, currentUser } = get();
         const task = tasks.find((t) => t.id === taskId);
-        if (!task) return;
+        if (currentUser.role !== 'admin' || !task || task.isDeleted || (reviewedAt && task.updatedAt !== reviewedAt) || task.status !== 'submitted' ||
+          !get().taskUpdates.some(update => update.taskId === taskId && update.progress === 100 && update.note.trim())) {
+          throw new Error('Chỉ được nghiệm thu nhiệm vụ chờ duyệt có báo cáo hoàn thành.');
+        }
 
         const now = new Date().toISOString();
 
@@ -737,10 +750,13 @@ export const useConstructionStore = create<ConstructionStoreState>()(
         );
       },
 
-      returnTask: (taskId, reason) => {
+      returnTask: (taskId, reason, reviewedAt) => {
         const { tasks } = get();
         const task = tasks.find((t) => t.id === taskId);
-        if (!task) return;
+        if (get().currentUser.role !== 'admin' || !task || task.isDeleted || (reviewedAt && task.updatedAt !== reviewedAt) || task.status !== 'submitted' || !reason.trim()) {
+          throw new Error('Chỉ được trả báo cáo chờ duyệt và phải ghi lý do.');
+        }
+        reason = reason.trim().slice(0, 2000);
 
         const now = new Date().toISOString();
 
@@ -782,43 +798,12 @@ export const useConstructionStore = create<ConstructionStoreState>()(
         const oldStatus = task.status;
         if (oldStatus === newStatus) return true;
 
-        // Transition validation rules:
-        // - todo -> in_progress (OK)
-        // - in_progress -> submitted (OK)
-        // - submitted -> approved (Admin only)
-        // - submitted -> returned (Admin only)
-        // - returned -> in_progress (Assignee / Admin)
-        // - approved -> locked (cannot move)
-
-        if (oldStatus === 'approved') {
-          return false; // Approved tasks are locked!
-        }
-
-        if (newStatus === 'approved' || newStatus === 'returned') {
-          if (currentUser.role !== 'admin') {
-            return false; // Only admin can approve or return
-          }
-        }
-
-        if (newStatus === 'approved') {
-          get().approveTask(taskId);
-          return true;
-        }
-
-        if (newStatus === 'returned') {
-          get().returnTask(taskId, 'Yêu cầu kiểm tra và chỉnh sửa lại theo biên bản');
-          return true;
-        }
+        if (task.isDeleted || newStatus !== 'in_progress' || !['todo', 'returned'].includes(oldStatus) ||
+          currentUser.role !== 'assignee' || currentUser.id !== task.assigneeId ||
+          !get().canUserAccessProject(currentUser.id, task.projectId)) return false;
 
         const now = new Date().toISOString();
-        let newProgress = task.progress;
-        if (newStatus === 'submitted') {
-          newProgress = 100;
-        } else if (newStatus === 'todo') {
-          newProgress = 0;
-        } else if (newStatus === 'in_progress' && task.progress === 0) {
-          newProgress = 25;
-        }
+        const newProgress = task.progress;
 
         set((state) => ({
           tasks: state.tasks.map((t) =>
@@ -843,6 +828,8 @@ export const useConstructionStore = create<ConstructionStoreState>()(
       },
 
       toggleSubtask: (taskId, subtaskId) => {
+        const task = get().tasks.find(t => t.id === taskId);
+        if (!task || task.isDeleted || ['submitted', 'approved'].includes(task.status)) throw new Error('Nhiệm vụ đã khóa cập nhật.');
         set((state) => ({
           tasks: state.tasks.map((t) => {
             if (t.id !== taskId || !t.subtasks) return t;
@@ -1152,9 +1139,11 @@ export const useConstructionStore = create<ConstructionStoreState>()(
         };
         set((state) => ({ auditLogs: [newLog, ...state.auditLogs] }));
       },
-    }),
-    {
-      name: 'pxu_taskmaster_store_v7',
+    });
+
+export const useConstructionStore = create<ConstructionStoreState>()(
+  persist(createConstructionState, {
+      name: sharedWorkspace ? 'pxu_preferences' : 'pxu_taskmaster_store_v7',
       storage: createJSONStorage(() => localStorage),
       // version của persist envelope = phiên bản bộ dữ liệu mẫu (seed.ts).
       version: CURRENT_SEED_VERSION,
@@ -1169,9 +1158,9 @@ export const useConstructionStore = create<ConstructionStoreState>()(
       },
       onRehydrateStorage: () => (state) => {
         // Sau khi nạp dữ liệu đã lưu: tự nâng cấp mẫu nếu đủ điều kiện.
-        state?.maybeUpgradeSeed();
+        if (!sharedWorkspace) state?.maybeUpgradeSeed();
       },
-      partialize: (state) => ({
+      partialize: (state) => sharedWorkspace ? { theme: state.theme } : ({
         currentUser: state.currentUser,
         users: state.users,
         projects: state.projects,

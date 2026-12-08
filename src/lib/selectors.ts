@@ -254,15 +254,15 @@ export function selectProjectAlerts(
   state.tasks.filter((tk) => tk.projectId === project.id && !tk.isDeleted).forEach((tk) => {
     if (tk.status !== 'approved' && tk.status !== 'submitted') {
       const due = startOfDay(new Date(tk.dueDate)).getTime();
-      if (due < t0) alerts.push({ ...base, id: `${project.id}-overdue-${tk.id}`, kind: 'overdue-task', severity: 'high', text: `Task quá hạn: "${tk.title}" (hạn ${tk.dueDate})` });
+      if (due < t0) alerts.push({ ...base, id: `${project.id}-overdue-${tk.id}`, kind: 'overdue-task', href: href + '?tab=tasks&taskId=' + tk.id, severity: 'high', text: `Task quá hạn: "${tk.title}" (hạn ${tk.dueDate})` });
     }
     (tk.incidents || []).filter((inc) => inc.status !== 'resolved' && (inc.severity === 'critical' || inc.severity === 'high')).forEach((inc) => {
-      alerts.push({ ...base, id: `${project.id}-inc-${inc.id}`, kind: 'incident', severity: inc.severity === 'critical' ? 'critical' : 'high', text: `Sự cố ${inc.severity === 'critical' ? 'rất khẩn cấp' : 'nghiêm trọng'}: "${inc.title}"` });
+      alerts.push({ ...base, id: `${project.id}-inc-${inc.id}`, kind: 'incident', href: href + '?tab=reports#incident-' + inc.id, severity: inc.severity === 'critical' ? 'critical' : 'high', text: `Sự cố ${inc.severity === 'critical' ? 'rất khẩn cấp' : 'nghiêm trọng'}: "${inc.title}"` });
     });
   });
   (project.paymentMilestones || []).filter((m) => m.status !== 'paid').forEach((m) => {
     const due = startOfDay(new Date(m.dueDate)).getTime();
-    if (due < t0) alerts.push({ ...base, id: `${project.id}-ms-${m.id}`, kind: 'milestone-overdue', severity: 'medium', text: `Mốc thanh toán quá hạn: "${m.title}" (hạn ${m.dueDate})` });
+    if (due < t0) alerts.push({ ...base, id: `${project.id}-ms-${m.id}`, kind: 'milestone-overdue', href: href + '?tab=financial', severity: 'medium', text: `Mốc thanh toán quá hạn: "${m.title}" (hạn ${m.dueDate})` });
   });
   const expiryDates = new Set<string>();
   (project.contracts || []).forEach((c) => { if (c.endDate) expiryDates.add(c.endDate); });

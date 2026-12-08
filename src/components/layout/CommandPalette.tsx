@@ -15,6 +15,7 @@ import {
   Moon,
   RefreshCw,
 } from 'lucide-react';
+import { sharedWorkspace } from '@/lib/workspace-mode';
 import { useConstructionStore } from '@/lib/store';
 import { toast } from 'sonner';
 
@@ -220,7 +221,7 @@ export function CommandPalette() {
                 )}
               </Command.Item>
 
-              <Command.Item
+              {!sharedWorkspace && currentUser.role === 'admin' && <Command.Item
                 onSelect={() =>
                   runCommand(() => {
                     resetDemoData();
@@ -231,7 +232,7 @@ export function CommandPalette() {
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>Đặt lại toàn bộ dữ liệu demo</span>
-              </Command.Item>
+              </Command.Item>}
             </Command.Group>
           </Command.List>
         </Command>

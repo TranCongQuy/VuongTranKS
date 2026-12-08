@@ -45,6 +45,7 @@ import { TaskDetailModal } from '@/components/tasks/TaskDetailModal';
 import { WorkflowStepper } from '@/components/projects/WorkflowStepper';
 import { WorkBreakdownChecklist } from '@/components/projects/WorkBreakdownChecklist';
 import { ProjectContractsCard } from '@/components/projects/ProjectContractsCard';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { useConstructionStore } from '@/lib/store';
 import {
   Task,
@@ -81,13 +82,13 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const canUserAccessProject = useConstructionStore((s) => s.canUserAccessProject);
   const calculateProjectProgress = useConstructionStore((s) => s.calculateProjectProgress);
   const getProjectTasks = useConstructionStore((s) => s.getProjectTasks);
-  const addLeaderDirective = useConstructionStore((s) => s.addLeaderDirective);
-  const evaluateProject = useConstructionStore((s) => s.evaluateProject);
-  const markMilestonePaid = useConstructionStore((s) => s.markMilestonePaid);
-  const updateIncidentStatus = useConstructionStore((s) => s.updateIncidentStatus);
+  const addLeaderDirective = workspaceCommand('addLeaderDirective');
+  const evaluateProject = workspaceCommand('evaluateProject');
+  const markMilestonePaid = workspaceCommand('markMilestonePaid');
+  const updateIncidentStatus = workspaceCommand('updateIncidentStatus');
   const getProjectIncidents = useConstructionStore((s) => s.getProjectIncidents);
-  const updateProjectWorkflowStep = useConstructionStore((s) => s.updateProjectWorkflowStep);
-  const toggleProjectChecklistTask = useConstructionStore((s) => s.toggleProjectChecklistTask);
+  const updateProjectWorkflowStep = workspaceCommand('updateProjectWorkflowStep');
+  const toggleProjectChecklistTask = workspaceCommand('toggleProjectChecklistTask');
   const allUsers = useConstructionStore((s) => s.users);
 
   const initialTabParam = searchParams.get('tab');
@@ -219,16 +220,16 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const inProgressTask = projectTasks.filter((task) => task.assigneeId === currentUser.id && task.status !== 'approved' && task.status !== 'submitted')
     .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))[0];
 
-  const handleSubmitDirective = (e: React.FormEvent) => {
+  const handleSubmitDirective = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!directiveInput.trim()) return;
 
-    addLeaderDirective(project.id, directiveInput.trim());
+    if (!await addLeaderDirective(project.id, directiveInput.trim())) return;
     toast.success('Đã gửi ý kiến chỉ đạo tới Thầy Trần Quốc Vương & Đội kỹ sư!');
     setDirectiveInput('');
   };
 
-  const handleSubmitEvaluation = (e: React.FormEvent) => {
+  const handleSubmitEvaluation = async (e: React.FormEvent) => {
     e.preventDefault();
     const evaluation: LeaderEvaluation = {
       rating: evalRating,
@@ -241,29 +242,29 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
       evaluatedAt: new Date().toISOString(),
     };
 
-    evaluateProject(project.id, evaluation);
+    if (!await evaluateProject(project.id, evaluation)) return;
     toast.success('Đã lưu kết quả đánh giá của Ban Lãnh đạo!');
     setShowEvalForm(false);
   };
 
-  const handleConfirmMilestonePayment = (milestoneId: string, title: string) => {
+  const handleConfirmMilestonePayment = async (milestoneId: string, title: string) => {
     if (!isAdmin) {
       toast.error('Chỉ Chủ trì dự án (Thầy Trần Quốc Vương) có quyền xác nhận nộp kinh phí.');
       return;
     }
-    markMilestonePaid(project.id, milestoneId);
+    if (!await markMilestonePaid(project.id, milestoneId)) return;
     toast.success(`Đã xác nhận nộp tiền thành công cho: "${title}"`, {
       description: 'Hệ thống đã cập nhật giải ngân và gửi thông báo tới Ban Lãnh đạo.',
     });
   };
 
-  const handleResolveIncident = (taskId: string, incidentId: string) => {
-    updateIncidentStatus(
+  const handleResolveIncident = async (taskId: string, incidentId: string) => {
+    if (!await updateIncidentStatus(
       taskId,
       incidentId,
       'resolved',
       'Đã hoàn thành xử lý triệt để tại hiện trường theo chỉ đạo của Chủ trì dự án.'
-    );
+    )) return;
     toast.success('Đã cập nhật trạng thái trở ngại thành: Đã giải quyết');
   };
 
@@ -726,7 +727,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
                     return (
                       <div
-                        key={inc.id}
+                        key={inc.id} id={`incident-${inc.id}`}
                         className={`p-4 rounded-2xl border text-xs flex flex-col justify-between ${
                           isResolved
                             ? 'bg-white dark:bg-night-line/40 border-line dark:border-night-line'

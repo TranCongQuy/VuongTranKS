@@ -116,21 +116,5 @@ ALTER TABLE public.task_incidents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.payment_milestones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Cho phép đọc toàn bộ dữ liệu dự án" ON public.projects FOR SELECT USING (true);
-CREATE POLICY "Cho phép cập nhật dự án" ON public.projects FOR ALL USING (true);
-
-CREATE POLICY "Cho phép đọc hợp đồng" ON public.contracts FOR SELECT USING (true);
-CREATE POLICY "Cho phép chỉnh sửa hợp đồng" ON public.contracts FOR ALL USING (true);
-
-CREATE POLICY "Cho phép đọc task" ON public.tasks FOR SELECT USING (true);
-CREATE POLICY "Cho phép chỉnh sửa task" ON public.tasks FOR ALL USING (true);
-
-CREATE POLICY "Cho phép đọc sự cố" ON public.task_incidents FOR SELECT USING (true);
-CREATE POLICY "Cho phép chỉnh sửa sự cố" ON public.task_incidents FOR ALL USING (true);
-
-CREATE POLICY "Cho phép đọc đợt thanh toán" ON public.payment_milestones FOR SELECT USING (true);
-CREATE POLICY "Cho phép chỉnh sửa đợt thanh toán" ON public.payment_milestones FOR ALL USING (true);
-
-CREATE POLICY "Cho phép đọc audit log" ON public.audit_logs FOR SELECT USING (true);
-CREATE POLICY "Cho phép thêm audit log" ON public.audit_logs FOR INSERT WITH CHECK (true);
-
+-- Các bảng này thuộc mô hình cũ. Luồng dùng chung sử dụng migration
+-- supabase/migrations/202612080001_shared_workspace.sql và kiểm tra quyền ở backend.

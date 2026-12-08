@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Task, TaskStatus, TASK_STATUS_CONFIG } from '@/lib/types';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { useConstructionStore } from '@/lib/store';
 import {
   AlertTriangle,
@@ -41,7 +42,7 @@ export function TaskListView({
 }: TaskListViewProps) {
   const currentUser = useConstructionStore((s) => s.currentUser);
   const users = useConstructionStore((s) => s.users);
-  const deleteTask = useConstructionStore((s) => s.deleteTask);
+  const deleteTask = workspaceCommand('deleteTask');
 
   const [sortField, setSortField] = useState<'dueDate' | 'progress' | 'priority'>('dueDate');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
@@ -140,15 +141,15 @@ export function TaskListView({
                         },
                       ]
                     : []),
-                  ...(currentUser.role === 'admin'
+                  ...(currentUser.role === 'admin' && !isApproved
                     ? [
                         {
                           label: 'Xoá nhiệm vụ',
                           icon: <Trash2 className="w-4 h-4" />,
                           danger: true,
-                          onClick: () => {
+                          onClick: async () => {
                             if (confirm(`Xóa nhiệm vụ "${t.title}"?`)) {
-                              deleteTask(t.id);
+                              if (!await deleteTask(t.id)) return;
                               toast.success('Đã xóa nhiệm vụ');
                             }
                           },

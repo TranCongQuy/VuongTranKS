@@ -29,6 +29,7 @@ import { StatusBadge, type BadgeTone } from '@/components/ui/StatusBadge';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { Modal } from '@/components/ui/Modal';
+import { workspaceCommand } from '@/lib/workspace-client';
 import { useConstructionStore } from '@/lib/store';
 import {
   ProjectStatus,
@@ -80,10 +81,10 @@ export default function ProjectsPage() {
   const currentUser = useConstructionStore((s) => s.currentUser);
   const getVisibleProjects = useConstructionStore((s) => s.getVisibleProjects);
   const calculateProjectProgress = useConstructionStore((s) => s.calculateProjectProgress);
-  const addProject = useConstructionStore((s) => s.addProject);
-  const deleteProject = useConstructionStore((s) => s.deleteProject);
-  const updateProject = useConstructionStore((s) => s.updateProject);
-  const updateProjectWorkflowStep = useConstructionStore((s) => s.updateProjectWorkflowStep);
+  const addProject = workspaceCommand('addProject');
+  const deleteProject = workspaceCommand('deleteProject');
+  const updateProject = workspaceCommand('updateProject');
+  const updateProjectWorkflowStep = workspaceCommand('updateProjectWorkflowStep');
   const [dragOverStep, setDragOverStep] = useState<number | null>(null);
   const canDragKanban = currentUser.role === 'admin';
 
@@ -113,7 +114,7 @@ export default function ProjectsPage() {
     return matchesSearch && matchesCampus && matchesStep && (statusFilter === 'all' || p.status === statusFilter);
   });
 
-  const handleCreateProject = (e: React.FormEvent) => {
+  const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim() || !formData.code.trim()) {
       toast.error('Vui lòng điền đầy đủ Mã gói thầu và Tên hạng mục!');
@@ -129,7 +130,7 @@ export default function ProjectsPage() {
     }
 
     if (editingProjectId) {
-      updateProject(editingProjectId, {
+      if (!await updateProject(editingProjectId, {
         code: formData.code.trim().slice(0, 40),
         name: formData.name.trim().slice(0, 200),
         description: formData.description,
@@ -144,14 +145,14 @@ export default function ProjectsPage() {
         contractor: formData.contractor,
         budget: formData.budget,
         budgetTotal: formData.budgetTotal,
-      });
+      })) return;
       toast.success('Đã cập nhật gói thầu!');
       setShowCreateModal(false);
       setEditingProjectId(null);
       return;
     }
 
-    const newId = addProject({
+    const newId = await addProject({
       ...formData,
       managerId: currentUser.id,
       completedTasksList: [],
@@ -165,6 +166,7 @@ export default function ProjectsPage() {
       ),
     });
 
+    if (!newId) return;
     toast.success('Đã khởi tạo gói thầu cải tạo mới!', {
       description: 'Thêm người thực hiện và lãnh đạo theo dõi trong hồ sơ gói thầu.',
     });
@@ -173,9 +175,9 @@ export default function ProjectsPage() {
     router.push(`/projects/${newId}`);
   };
 
-  const handleDelete = (id: string, name: string) => {
+  const handleDelete = async (id: string, name: string) => {
     if (confirm(`Bạn có chắc chắn muốn xóa gói thầu "${name}" không?`)) {
-      deleteProject(id);
+      if (!await deleteProject(id)) return;
       toast.success('Đã xóa gói thầu!');
     }
   };
@@ -476,12 +478,12 @@ export default function ProjectsPage() {
                   key={col.step}
                   onDragOver={canDragKanban ? (e) => { e.preventDefault(); setDragOverStep(col.step); } : undefined}
                   onDragLeave={canDragKanban ? () => setDragOverStep((s) => (s === col.step ? null : s)) : undefined}
-                  onDrop={canDragKanban ? (e) => {
+                  onDrop={canDragKanban ? async (e) => {
                     e.preventDefault(); setDragOverStep(null);
                     const pid = e.dataTransfer.getData('text/plain');
                     const proj = filteredProjects.find((x) => x.id === pid);
                     if (pid && proj && (proj.workflowStep || 1) !== col.step) {
-                      updateProjectWorkflowStep(pid, col.step as WorkflowStepId);
+                      if (!await updateProjectWorkflowStep(pid, col.step as WorkflowStepId)) return;
                       toast.success(`Đã chuyển gói ${proj.code} sang Bước ${col.step}: ${col.shortName}`);
                     }
                   } : undefined}
@@ -561,7 +563,7 @@ export default function ProjectsPage() {
                                   label="Đổi bước quy trình"
                                   items={WORKFLOW_9_STEPS.filter((s) => s.step !== (p.workflowStep || 1)).map((s) => ({
                                     label: `Chuyển tới ${s.shortName}`,
-                                    onClick: () => { updateProjectWorkflowStep(p.id, s.step); toast.success(`Đã chuyển gói ${p.code} sang Bước ${s.step}: ${s.shortName}`); },
+                                    onClick: async () => { if (!await updateProjectWorkflowStep(p.id, s.step)) return; toast.success(`Đã chuyển gói ${p.code} sang Bước ${s.step}: ${s.shortName}`); },
                                   }))}
                                 />
                               </div>

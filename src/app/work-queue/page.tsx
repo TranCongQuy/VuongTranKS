@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ClipboardCheck, Plus } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
@@ -17,7 +18,10 @@ export default function WorkQueuePage() {
   const tasks = useConstructionStore((state) => state.tasks);
   const users = useConstructionStore((state) => state.users);
   const allProjects = useConstructionStore((state) => state.projects);
-  const [view, setView] = useState('review');
+  const router = useRouter();
+  const raw = useSearchParams().get('view');
+  const view = raw === 'late' || raw === 'all' ? raw : 'review';
+  const setView = (next: string) => router.replace('/work-queue?view=' + next, { scroll: false });
   const [projectId, setProjectId] = useState('');
   const [query, setQuery] = useState('');
   const [taskId, setTaskId] = useState('');

@@ -22,10 +22,10 @@ export function SectionCard({
         <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
           <div className="min-w-0">
             {title && (
-              <h2 className="text-[15px] font-bold text-ink dark:text-white truncate">{title}</h2>
+              <h2 className="text-base font-bold text-ink dark:text-white truncate">{title}</h2>
             )}
             {subtitle && (
-              <p className="text-xs text-ink-soft dark:text-slate-400 mt-0.5">{subtitle}</p>
+              <p className="text-[13px] leading-5 text-ink-soft dark:text-slate-400 mt-1">{subtitle}</p>
             )}
           </div>
           {action}
@@ -69,7 +69,7 @@ export function StatCard({
   const inner = (
     <>
       <div className="flex items-start justify-between gap-3">
-        <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-soft dark:text-slate-400">
+        <div className="text-xs font-bold uppercase tracking-[0.06em] text-ink-soft dark:text-slate-400">
           {label}
         </div>
         {spark ??
@@ -79,10 +79,10 @@ export function StatCard({
             </span>
           ))}
       </div>
-      <div className={cn('text-[26px] leading-none font-black font-tabular text-ink dark:text-white mt-2', valueClassName)}>
+      <div className={cn('text-2xl sm:text-[26px] leading-tight font-black font-tabular text-ink dark:text-white mt-2 break-words', valueClassName)}>
         {value}
       </div>
-      {sub && <div className="text-xs text-ink-soft dark:text-slate-400 mt-2">{sub}</div>}
+      {sub && <div className="text-[13px] leading-5 text-ink-soft dark:text-slate-400 mt-2">{sub}</div>}
     </>
   );
   if (onClick) {

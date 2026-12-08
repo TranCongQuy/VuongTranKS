@@ -432,6 +432,10 @@ export default function DashboardPage() {
     ? visibleProjects.find((p) => p.id === mostOverdueTask.projectId)
     : undefined;
   const projectAlerts = selectAllAlerts({ projects: allProjects, tasks }, visibleProjects);
+  const actionableAlerts = projectAlerts.filter(
+    (alert) => alert.severity === 'critical' || alert.severity === 'high' || alert.kind === 'milestone-overdue'
+  );
+  const priorityAlerts = actionableAlerts.slice(0, 4);
 
   // 6 tháng gần nhất (kết thúc ở tháng hiện tại) — khung thời gian cho
   // biểu đồ vùng + sparkline khởi công.
@@ -877,6 +881,36 @@ export default function DashboardPage() {
             </Link>
           </div>
         </div>
+
+        {priorityAlerts.length > 0 && (
+          <section aria-labelledby="priority-alerts-title" className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 sm:p-5 dark:border-rose-500/25 dark:bg-rose-500/[0.07]">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                  <AlertTriangle className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 id="priority-alerts-title" className="font-bold text-ink dark:text-white">Cần chú ý trước</h2>
+                  <p className="mt-0.5 text-[13px] leading-5 text-slate-600 dark:text-slate-300">
+                    {actionableAlerts.length} cảnh báo cần xử lý · hiển thị tối đa 4 mục ưu tiên
+                  </p>
+                </div>
+              </div>
+              <Link href="/projects" className="btn-quiet !min-h-10 !px-2 text-sm">Mở danh sách dự án <ArrowRight className="h-4 w-4" /></Link>
+            </div>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              {priorityAlerts.map((alert) => (
+                <Link key={alert.id} href={alert.href} className="group flex min-h-14 items-center justify-between gap-3 rounded-xl border border-rose-200/80 bg-white/80 px-3.5 py-3 text-sm hover:border-rose-300 hover:bg-white focus-visible:outline-rose-600 dark:border-rose-500/20 dark:bg-slate-950/30 dark:hover:bg-slate-950/50">
+                  <span className="min-w-0">
+                    <span className="block text-xs font-bold tracking-wide text-rose-700 dark:text-rose-300">{alert.projectCode} · {alert.severity === 'critical' ? 'KHẨN CẤP' : 'CẦN XỬ LÝ'}</span>
+                    <span className="mt-1 block leading-5 text-slate-700 dark:text-slate-200">{alert.text}</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-rose-500 transition-transform group-hover:translate-x-0.5" />
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Leadership Directive Notification Banner if any */}
         {projectsWithDirectives.length > 0 && (

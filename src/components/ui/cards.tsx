@@ -19,7 +19,7 @@ export function SectionCard({
   return (
     <section className={cn('card overflow-hidden', className)}>
       {(title || action) && (
-        <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 pt-4 pb-3">
           <div className="min-w-0">
             {title && (
               <h2 className="text-base font-bold text-ink dark:text-white truncate">{title}</h2>
@@ -87,15 +87,13 @@ export function StatCard({
   );
   if (onClick) {
     return (
-      <div
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
         onClick={onClick}
-        onKeyDown={(e) => e.key === 'Enter' && onClick()}
-        className="card p-5 cursor-pointer hover:-translate-y-0.5 hover:shadow-lg transition-all"
+        className="card w-full p-4 sm:p-5 text-left cursor-pointer hover:-translate-y-0.5 hover:shadow-lg transition-all"
       >
         {inner}
-      </div>
+      </button>
     );
   }
   return <div className="card p-5">{inner}</div>;

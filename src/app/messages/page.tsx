@@ -161,10 +161,10 @@ export default function MessagesPage() {
         />
 
         {/* App chat 2 cột trong 1 card lớn */}
-        <div className="card overflow-hidden flex items-stretch">
+        <div className="card overflow-hidden flex items-stretch min-h-[min(72vh,760px)]">
           {/* Danh sách kênh — mobile: ẩn khi đã mở 1 kênh */}
           <div
-            className={`w-full md:w-80 shrink-0 md:border-r border-line dark:border-night-line p-3 space-y-5 overflow-y-auto ${
+            className={`w-full md:w-80 shrink-0 md:border-r border-line dark:border-night-line p-3 sm:p-4 space-y-5 overflow-y-auto ${
               selectedChannel ? 'hidden md:block' : 'block'
             }`}
           >
@@ -194,7 +194,7 @@ export default function MessagesPage() {
           </div>
 
           {/* Khung chat chính — mobile: chỉ hiện khi đã chọn kênh */}
-          <div className={`flex-1 min-w-0 flex flex-col ${selectedChannel ? 'flex' : 'hidden md:flex'}`}>
+        <div className={`flex-1 min-w-0 flex flex-col ${selectedChannel ? 'flex' : 'hidden md:flex'}`}>
             {selectedChannel ? (
               <>
                 <div className="flex items-center gap-2 px-4 py-3 border-b border-line dark:border-night-line shrink-0">

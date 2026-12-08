@@ -120,7 +120,7 @@ export function AppHeader({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }
         </button>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2">
+      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
         {/* Theme Toggle */}
         <IconBtn
           label={theme === 'dark' ? 'Chuyển sang chế độ Sáng' : 'Chuyển sang chế độ Tối'}

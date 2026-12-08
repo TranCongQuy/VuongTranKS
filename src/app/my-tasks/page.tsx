@@ -20,7 +20,7 @@ import { useConstructionStore } from '@/lib/store';
 import { Task, TaskStatus, TASK_STATUS_CONFIG } from '@/lib/types';
 import { formatDateVN, getRelativeDueLabel } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { EmptyState, ProgressBar } from '@/components/ui/cards';
+import { EmptyState, ProgressBar, StatCard } from '@/components/ui/cards';
 import { StatusBadge, type BadgeTone } from '@/components/ui/StatusBadge';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { RowMenu } from '@/components/ui/RowMenu';
@@ -128,6 +128,13 @@ export default function MyTasksPage() {
             </Link>
           )}
         </PageHeader>
+
+        <section aria-label="Tóm tắt công việc" className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+          <StatCard label="Tổng nhiệm vụ" value={myTasks.length} sub="Trong danh sách của bạn" icon={<LayoutList className="h-5 w-5" />} tone="indigo" onClick={() => setActiveGroup('all')} />
+          <StatCard label="Quá hạn" value={overdueList.length} sub="Cần cập nhật hoặc xử lý" icon={<AlertTriangle className="h-5 w-5" />} tone="rose" onClick={() => setActiveGroup('overdue')} />
+          <StatCard label="Sắp đến hạn" value={nearDueList.length} sub="Trong 3 ngày tới" icon={<Clock className="h-5 w-5" />} tone="gold" onClick={() => setActiveGroup('near_due')} />
+          <StatCard label="Chờ duyệt" value={submittedList.length} sub="Đã gửi báo cáo tiến độ" icon={<CheckSquare className="h-5 w-5" />} tone="teal" onClick={() => setActiveGroup('submitted')} />
+        </section>
 
         {/* Bộ lọc nhóm việc */}
         <SegmentedControl<TaskGroup>

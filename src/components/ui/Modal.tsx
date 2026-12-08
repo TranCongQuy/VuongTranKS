@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -21,20 +21,28 @@ export function Modal({
   onClose: () => void;
   title: string;
   subtitle?: string;
-  children: React.ReactNode;
-  footer?: React.ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
   size?: 'md' | 'lg' | 'xl';
 }) {
+  const titleId = useId();
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; }, [onClose]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
+    closeButton.current?.focus();
     document.addEventListener('keydown', onKey);
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousOverflow;
+      restoreFocus?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -42,11 +50,11 @@ export function Modal({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <button type="button" aria-label="Đóng hộp thoại" className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px] animate-in fade-in duration-150" onClick={onClose} />
+      <div aria-hidden="true" className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px] animate-in fade-in duration-150" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
+        aria-labelledby={titleId}
         className={cn(
           'relative w-full card rounded-t-2xl sm:rounded-2xl max-h-[min(92dvh,900px)] flex flex-col animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200',
           w
@@ -54,10 +62,12 @@ export function Modal({
       >
         <div className="flex items-start justify-between gap-4 px-4 sm:px-6 pt-5 pb-4 border-b border-line dark:border-night-line shrink-0">
           <div className="min-w-0">
-            <h2 id="modal-title" className="text-lg font-extrabold text-ink dark:text-white">{title}</h2>
+            <h2 id={titleId} className="text-lg font-extrabold text-ink dark:text-white">{title}</h2>
             {subtitle && <p className="text-[13px] text-ink-soft dark:text-slate-400 mt-0.5">{subtitle}</p>}
           </div>
           <button
+            type="button"
+            ref={closeButton}
             aria-label="Đóng"
             onClick={onClose}
             className="w-9 h-9 rounded-xl flex items-center justify-center text-ink-soft dark:text-slate-400 hover:bg-indigo-50 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-white transition-colors cursor-pointer shrink-0"

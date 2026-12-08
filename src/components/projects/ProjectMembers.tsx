@@ -17,6 +17,9 @@ export function ProjectMembers({ project, isReadOnly = false }: ProjectMembersPr
   const users = useConstructionStore((s) => s.users);
   const toggleLeaderAccess = useConstructionStore((s) => s.toggleLeaderAccess);
   const currentUser = useConstructionStore((s) => s.currentUser);
+  const updateProject = useConstructionStore((s) => s.updateProject);
+  const tasks = useConstructionStore((s) => s.tasks);
+  const canManage = !isReadOnly && currentUser.role === 'admin';
 
   const leaders = users.filter((u) => u.role === 'leader');
   const assignees = users.filter((u) => u.role === 'assignee');
@@ -36,7 +39,7 @@ export function ProjectMembers({ project, isReadOnly = false }: ProjectMembersPr
   };
 
   return (
-    <div className="space-y-5">
+    <div id="project-members" className="space-y-5">
       {/* Overview notice */}
       <div className="p-4 rounded-[20px] bg-gold-100/60 dark:bg-gold-500/10 border border-gold-500/25 text-gold-600 dark:text-gold-400 text-[13px] flex items-center gap-2.5">
         <ShieldCheck className="w-4 h-4 shrink-0" />
@@ -76,7 +79,7 @@ export function ProjectMembers({ project, isReadOnly = false }: ProjectMembersPr
                     </div>
                   </div>
 
-                  {currentUser.role === 'admin' ? (
+                  {canManage ? (
                     <div className="flex items-center gap-2.5 shrink-0">
                       <StatusBadge tone={hasAccess ? 'pine' : 'slate'}>
                         {hasAccess ? 'Được xem' : 'Chặn xem'}
@@ -105,7 +108,7 @@ export function ProjectMembers({ project, isReadOnly = false }: ProjectMembersPr
           action={
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ink-soft dark:text-slate-400">
               <Users className="w-3.5 h-3.5" />
-              {admins.length + assignees.length} thành viên
+              {admins.length + assignees.filter((user) => project.memberIds.includes(user.id)).length} thành viên
             </span>
           }
           pad={false}
@@ -129,7 +132,10 @@ export function ProjectMembers({ project, isReadOnly = false }: ProjectMembersPr
             ))}
 
             {/* Field Engineers */}
-            {assignees.map((asg) => (
+            {assignees.map((asg) => {
+              const isMember = project.memberIds.includes(asg.id);
+              const hasWork = tasks.some((task) => !task.isDeleted && task.projectId === project.id && task.assigneeId === asg.id && task.status !== 'approved');
+              return (
               <li key={asg.id} className="py-3.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <Avatar text={asg.avatar} tone="navy" />
@@ -140,9 +146,20 @@ export function ProjectMembers({ project, isReadOnly = false }: ProjectMembersPr
                     <div className="text-[11px] text-ink-soft dark:text-slate-400 truncate">{asg.title} • {asg.phone}</div>
                   </div>
                 </div>
-                <StatusBadge tone="sky" className="shrink-0">Thực hiện</StatusBadge>
+                {canManage && asg.isActive ? (
+                  <button type="button" className="btn-ghost shrink-0" onClick={() => {
+                    if (isMember && hasWork) {
+                      toast.error('Hãy xử lý hoặc phân công lại việc đang mở trước khi gỡ thành viên.');
+                      return;
+                    }
+                    updateProject(project.id, isMember
+                      ? { memberIds: project.memberIds.filter((id) => id !== asg.id) }
+                      : { memberIds: [...project.memberIds, asg.id] });
+                  }}>{isMember ? 'Gỡ khỏi gói' : 'Thêm vào gói'}</button>
+                ) : <StatusBadge tone={isMember ? 'sky' : 'slate'}>{isMember ? 'Thành viên' : 'Chưa tham gia'}</StatusBadge>}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </SectionCard>
       </div>

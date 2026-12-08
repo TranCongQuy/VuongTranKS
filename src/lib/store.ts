@@ -575,7 +575,7 @@ export const useConstructionStore = create<ConstructionStoreState>()(
             title: 'Nhiệm vụ mới được giao',
             message: `Bạn được giao nhiệm vụ "${newTask.title}" tại ${project?.name || 'dự án'}. Hạn chót: ${newTask.dueDate}.`,
             type: 'task_assigned',
-            link: `/my-tasks?taskId=${newId}`,
+            link: `/projects/${data.projectId}?tab=tasks&taskId=${newId}`,
           });
         }
 

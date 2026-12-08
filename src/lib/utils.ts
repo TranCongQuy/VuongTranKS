@@ -5,6 +5,10 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function normalizeSearch(value: string): string {
+  return value.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
+}
+
 export function formatDateVN(dateString: string | Date | undefined): string {
   if (!dateString) return "—";
   const date = typeof dateString === "string" ? new Date(dateString) : dateString;
@@ -41,6 +45,7 @@ export function getRelativeDueLabel(dueDateStr: string, isCompleted: boolean = f
   today.setHours(0, 0, 0, 0);
 
   const due = new Date(dueDateStr);
+  if (Number.isNaN(due.getTime())) return { label: "Không rõ hạn", isOverdue: false, isNearDue: false };
   due.setHours(0, 0, 0, 0);
 
   const diffTime = due.getTime() - today.getTime();

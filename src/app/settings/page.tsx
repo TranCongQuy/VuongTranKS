@@ -5,6 +5,8 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { SectionCard } from '@/components/ui/cards';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Switch } from '@/components/ui/Switch';
+import { Modal } from '@/components/ui/Modal';
+import { useState } from 'react';
 import { useConstructionStore } from '@/lib/store';
 import {
   Sun,
@@ -18,6 +20,7 @@ import {
 import { toast } from 'sonner';
 
 export default function SettingsPage() {
+  const role = useConstructionStore((s) => s.currentUser.role);
   const theme = useConstructionStore((s) => s.theme);
   const setTheme = useConstructionStore((s) => s.setTheme);
   const isTwoFactorSimulated = useConstructionStore((s) => s.isTwoFactorSimulated);
@@ -25,32 +28,23 @@ export default function SettingsPage() {
   const resetDemoData = useConstructionStore((s) => s.resetDemoData);
   const reloadSampleData = useConstructionStore((s) => s.reloadSampleData);
   const projects = useConstructionStore((s) => s.projects);
+  const [pendingAction, setPendingAction] = useState<'reset' | 'reload' | null>(null);
 
   const handleReset = () => {
-    if (confirm('Bạn có chắc chắn muốn đặt lại toàn bộ dữ liệu mẫu (dự án, task, nhật ký)?')) {
-      resetDemoData();
-      toast.success('Đã đặt lại dữ liệu demo ban đầu thành công!');
-    }
+    setPendingAction('reset');
   };
 
   const handleReloadSample = () => {
-    if (
-      confirm(
-        'Nạp lại bộ dữ liệu mẫu mới nhất? Các dự án/nhiệm vụ hiện tại (kể cả dữ liệu tự tạo) sẽ được thay bằng bộ mẫu mới. Tài khoản, phiên đăng nhập và cài đặt được giữ nguyên.'
-      )
-    ) {
-      reloadSampleData();
-      toast.success('Đã nạp lại dữ liệu mẫu mới thành công!');
-    }
+    setPendingAction('reload');
   };
 
   const handleThemeChange = (v: string) => {
     if (v === 'light') {
       setTheme('light');
-      toast.success('Đã chuyển sang chế độ Sáng ấm');
+      toast.success('Đã chuyển sang giao diện sáng');
     } else {
       setTheme('dark');
-      toast.success('Đã chuyển sang chế độ Tối sang trọng');
+      toast.success('Đã chuyển sang giao diện tối');
     }
   };
 
@@ -68,8 +62,8 @@ export default function SettingsPage() {
       <div className="max-w-3xl mx-auto">
         <PageHeader
           eyebrow="Tùy biến & Cấu hình"
-          title="Cài đặt Hệ thống & Giao diện"
-          description="Tùy biến hiển thị, cơ chế bảo mật và quản lý bộ nhớ đệm demo"
+          title="Cài đặt"
+          description="Tùy chọn hiển thị và dữ liệu của bản mô phỏng."
         />
 
         <div className="space-y-5">
@@ -104,8 +98,8 @@ export default function SettingsPage() {
           </SectionCard>
 
           {/* 2. Security & 2FA Simulation */}
-          <SectionCard
-            title="Xác thực Hai yếu tố (2FA Simulation)"
+          {role === 'admin' && <SectionCard
+            title="Xác thực hai yếu tố mô phỏng"
             subtitle="Mô phỏng lớp bảo mật OTP 6 số khi đăng nhập vào hệ thống"
           >
             <div className="flex items-center justify-between gap-4">
@@ -129,10 +123,10 @@ export default function SettingsPage() {
                 label="Kích hoạt bước nhập mã OTP 6 chữ số"
               />
             </div>
-          </SectionCard>
+          </SectionCard>}
 
           {/* 3. Demo Data Reset — vùng nguy hiểm */}
-          <section className="card overflow-hidden !border-rose-300 dark:!border-rose-500/40">
+          {role === 'admin' && <section className="card overflow-hidden !border-rose-300 dark:!border-rose-500/40">
             <div className="px-5 pt-4 pb-3">
               <h2 className="text-[15px] font-bold text-rose-700 dark:text-rose-400 flex items-center gap-2">
                 <Database className="w-4.5 h-4.5" />
@@ -181,7 +175,21 @@ export default function SettingsPage() {
                 </button>
               </div>
             </div>
-          </section>
+          </section>}
+
+          {role === 'admin' && pendingAction && <Modal open title={pendingAction === 'reset' ? 'Đặt lại bản mô phỏng?' : 'Nạp lại dữ liệu mẫu?'}
+            onClose={() => setPendingAction(null)}
+            footer={<>
+              <button type="button" className="btn-ghost" onClick={() => setPendingAction(null)}>Hủy</button>
+              <button type="button" className="btn-primary" onClick={() => {
+                if (pendingAction === 'reset') resetDemoData();
+                else reloadSampleData();
+                setPendingAction(null);
+                toast.success('Đã cập nhật dữ liệu mẫu.');
+              }}>Xác nhận thay dữ liệu</button>
+            </>}>
+            <p className="text-sm leading-6">Thao tác này thay thế các dự án, nhiệm vụ và minh chứng hiện đang lưu trong trình duyệt. Những thay đổi đã nhập vào các mục này sẽ mất.</p>
+          </Modal>}
 
           {/* 4. Architecture Note */}
           <div className="rounded-[20px] bg-slate-100/70 dark:bg-night-line/50 border border-line dark:border-night-line p-5 text-[13px] text-ink-soft dark:text-slate-400 space-y-1.5">

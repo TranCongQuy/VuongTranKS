@@ -24,24 +24,26 @@ export default function PrintMinutesPage() {
   const users = useConstructionStore((s) => s.users);
   const attachments = useConstructionStore((s) => s.attachments);
   const taskUpdates = useConstructionStore((s) => s.taskUpdates);
+  const currentUser = useConstructionStore((s) => s.currentUser);
+  const canAccess = useConstructionStore((s) => s.canUserAccessProject);
 
-  const task = tasks.find((t) => t.id === taskId && !t.isDeleted);
+  const task = tasks.find((t) => t.id === taskId && !t.isDeleted && canAccess(currentUser.id, t.projectId));
   const today = new Date();
 
   // Thanh công cụ dùng chung cho cả 2 trạng thái (ẩn khi in)
   const toolbar = (
-    <div className="no-print sticky top-4 z-10 mx-auto mb-5 flex w-[820px] max-w-[94vw] items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-lg">
-      <Link href="/projects" className="btn-ghost">
+    <div className="no-print sticky top-4 z-10 mx-auto mb-5 flex w-[820px] max-w-[94vw] flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-3 shadow-lg dark:bg-night-card">
+      <Link href={task ? `/projects/${task.projectId}?tab=tasks` : '/projects'} className="btn-ghost">
         <ArrowLeft className="w-4 h-4" />
         Quay lại
       </Link>
-      <span className="hidden sm:inline text-xs font-semibold text-slate-500">
+      <span className="hidden sm:inline text-xs font-semibold text-slate-600 dark:text-slate-300">
         Biên bản nghiệm thu A4 — chọn “Lưu PDF” trong hộp thoại in
       </span>
-      <button onClick={() => window.print()} className="btn-primary">
+      {task?.status === 'approved' && <button onClick={() => window.print()} className="btn-primary">
         <Printer className="w-4 h-4" />
         In / Lưu PDF
-      </button>
+      </button>}
     </div>
   );
 

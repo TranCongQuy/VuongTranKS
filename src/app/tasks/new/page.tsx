@@ -1,225 +1,99 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AppShell } from '@/components/layout/AppShell';
-import { useConstructionStore } from '@/lib/store';
-import { TaskPriority } from '@/lib/types';
-import { PlusCircle, ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import { toast } from 'sonner';
+import { AppShell } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { IconBtn } from '@/components/ui/RowMenu';
-import { EmptyState } from '@/components/ui/cards';
+import { EmptyState, SectionCard } from '@/components/ui/cards';
+import { useConstructionStore } from '@/lib/store';
+import type { TaskPriority } from '@/lib/types';
+import { formatDateVN } from '@/lib/utils';
+
+function localDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
 
 export default function NewTaskPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const defaultProjectId = searchParams.get('projectId') || '';
-
-  const currentUser = useConstructionStore((s) => s.currentUser);
-  const projects = useConstructionStore((s) => s.projects);
-  const users = useConstructionStore((s) => s.users);
-  const addTask = useConstructionStore((s) => s.addTask);
-
-  const activeProjects = projects.filter((p) => !p.isDeleted);
-  const assignees = users.filter((u) => u.role === 'assignee' && u.isActive);
-
-  const [projectId, setProjectId] = useState(
-    defaultProjectId || (activeProjects[0]?.id ?? '')
-  );
+  const params = useSearchParams();
+  const role = useConstructionStore((state) => state.currentUser.role);
+  const projects = useConstructionStore((state) => state.projects);
+  const users = useConstructionStore((state) => state.users);
+  const addTask = useConstructionStore((state) => state.addTask);
+  const [projectId, setProjectId] = useState(params.get('projectId') ?? '');
+  const [assigneeId, setAssigneeId] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [assigneeId, setAssigneeId] = useState(assignees[0]?.id || '');
   const [priority, setPriority] = useState<TaskPriority>('medium');
-  const [startDate, setStartDate] = useState('2026-10-23');
-  const [dueDate, setDueDate] = useState('2026-11-05');
+  const [startDate, setStartDate] = useState(() => localDate(new Date()));
+  const [dueDate, setDueDate] = useState('');
+  const [error, setError] = useState('');
 
-  if (currentUser.role !== 'admin') {
-    return (
-      <AppShell>
-        <div className="card max-w-md mx-auto mt-10">
-          <EmptyState
-            title="Không có quyền truy cập"
-            description="Chỉ Chủ trì Kế hoạch (Admin) mới có quyền khởi tạo và phân rã mục tiêu mới."
-          />
-        </div>
-      </AppShell>
-    );
-  }
+  if (role !== 'admin') return <AppShell><EmptyState title="Chỉ chủ trì có thể giao việc"><Link href="/" className="btn-ghost">Về tổng quan</Link></EmptyState></AppShell>;
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !projectId || !assigneeId) {
-      toast.error('Vui lòng điền đầy đủ tiêu đề, chọn kế hoạch dự án và người thực hiện.');
+  const available = projects.filter((project) => !project.isDeleted);
+  const project = available.find((item) => item.id === projectId);
+  const members = users.filter((user) => user.role === 'assignee' && user.isActive && project?.memberIds.includes(user.id));
+  const assignee = members.find((user) => user.id === assigneeId);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!project || !assignee || !title.trim() || !startDate || !dueDate) {
+      setError('Chọn gói thầu, người phụ trách và điền tên nhiệm vụ cùng thời hạn.');
       return;
     }
+    if (dueDate < startDate) {
+      setError('Hạn hoàn thành phải từ ngày bắt đầu trở đi.');
+      return;
+    }
+    const id = addTask({ projectId: project.id, assigneeId: assignee.id, title, description, priority, startDate, dueDate, status: 'todo', progress: 0 });
+    toast.success(`Đã giao việc cho ${assignee.name}`);
+    router.push(`/projects/${project.id}?tab=tasks&taskId=${id}`);
+  }
 
-    const newTaskId = addTask({
-      projectId,
-      title: title.trim().slice(0, 200),
-      description: description.trim().slice(0, 2000),
-      assigneeId,
-      status: 'todo',
-      progress: 0,
-      priority,
-      startDate,
-      dueDate,
-    });
-
-    const assignee = users.find((u) => u.id === assigneeId);
-    toast.success('Đã giao nhiệm vụ thành công!', {
-      description: `Đã gửi thông báo giao việc đến ${assignee?.name || 'cộng sự'}.`,
-    });
-
-    router.push(`/projects/${projectId}?tab=tasks&taskId=${newTaskId}`);
-  };
-
-  return (
-    <AppShell>
-      <div className="max-w-2xl mx-auto">
-        <div className="flex items-start gap-2">
-          <div className="pt-1">
-            <IconBtn label="Quay lại" onClick={() => router.back()}>
-              <ArrowLeft className="w-4 h-4" />
-            </IconBtn>
+  return <AppShell>
+    <PageHeader eyebrow="Quản lý công việc" title="Giao nhiệm vụ" description="Chọn đúng gói thầu và người phụ trách trước khi giao.">
+      <Link href={project ? `/projects/${project.id}?tab=tasks` : '/work-queue'} className="btn-ghost"><ArrowLeft size={16} /> Quay lại</Link>
+    </PageHeader>
+    <form className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]" onSubmit={submit} onChange={() => { if (error) setError(''); }}>
+      <div className="space-y-5">
+        <SectionCard title="Gói thầu và nội dung">
+          <div className="grid gap-4">
+            <label><span className="lbl">Gói thầu</span><select className="input" required value={project?.id ?? ''} onChange={(event) => { setProjectId(event.target.value); setAssigneeId(''); }}>
+              <option value="">Chọn gói thầu</option>{available.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
+            </select></label>
+            <label><span className="lbl">Tên nhiệm vụ</span><input className="input" required value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} placeholder="Ví dụ: Kiểm tra khối lượng cửa tầng 1" /></label>
+            <label><span className="lbl">Yêu cầu và minh chứng cần nộp</span><textarea className="input resize-y" rows={4} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} /></label>
           </div>
-          <div className="flex-1 min-w-0">
-            <PageHeader
-              eyebrow="Giao việc"
-              title="Giao nhiệm vụ & Mục tiêu mới"
-              description="Phân công đầu việc, thiết lập yêu cầu chất lượng và thời hạn hoàn thành"
-            />
+        </SectionCard>
+        <SectionCard title="Người phụ trách và thời hạn">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label><span className="lbl">Người phụ trách</span><select className="input" required value={assignee?.id ?? ''} disabled={!members.length} onChange={(event) => setAssigneeId(event.target.value)}>
+              <option value="">Chọn người phụ trách</option>{members.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select></label>
+            <label><span className="lbl">Mức ưu tiên</span><select className="input" value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}>
+              <option value="low">Thấp</option><option value="medium">Bình thường</option><option value="high">Cao</option><option value="urgent">Khẩn cấp</option>
+            </select></label>
+            {project && !members.length && <p className="text-sm text-amber-800 dark:text-amber-300 sm:col-span-2">Chưa có giám sát đang hoạt động trong gói này. <Link href={`/projects/${project.id}#project-members`} className="underline">Mở gói thầu để thêm thành viên</Link>.</p>}
+            <label><span className="lbl">Bắt đầu</span><input className="input" type="date" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
+            <label><span className="lbl">Hạn hoàn thành</span><input className="input" type="date" required min={startDate || undefined} value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
           </div>
-        </div>
-
-        <form onSubmit={handleSubmit} className="card p-6 sm:p-7 space-y-7">
-          {/* Mục 1: Dự án & nội dung */}
-          <section className="space-y-5">
-            <h2 className="text-[13px] font-extrabold uppercase tracking-[0.08em] text-navy-900 dark:text-white border-b border-line dark:border-night-line pb-2">
-              Dự án &amp; Nội dung
-            </h2>
-
-            <div>
-              <label className="lbl">Kế hoạch / Dự án *</label>
-              <select
-                required
-                value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
-                className="input"
-              >
-                {activeProjects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} - {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="lbl">Tiêu đề mục tiêu / Nhiệm vụ *</label>
-              <input
-                required
-                type="text"
-                value={title}
-                maxLength={200}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ví dụ: Hoàn tất tích hợp API thanh toán, Thu thập minh chứng kiểm định..."
-                className="input font-semibold"
-              />
-            </div>
-
-            <div>
-              <label className="lbl">Yêu cầu thực hiện &amp; Kết quả đầu ra (Deliverables)</label>
-              <textarea
-                rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Nêu rõ tiêu chuẩn chất lượng áp dụng, tài liệu minh chứng cần nộp hoặc đường dẫn sản phẩm thử nghiệm..."
-                className="input leading-relaxed"
-              />
-            </div>
-          </section>
-
-          {/* Mục 2: Phân công & ưu tiên */}
-          <section className="space-y-5">
-            <h2 className="text-[13px] font-extrabold uppercase tracking-[0.08em] text-navy-900 dark:text-white border-b border-line dark:border-night-line pb-2">
-              Phân công &amp; Ưu tiên
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="lbl">Cộng sự phụ trách thực hiện *</label>
-                <select
-                  required
-                  value={assigneeId}
-                  onChange={(e) => setAssigneeId(e.target.value)}
-                  className="input"
-                >
-                  {assignees.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} ({u.title})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="lbl">Mức độ ưu tiên</label>
-                <select
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                  className="input"
-                >
-                  <option value="low">Thấp</option>
-                  <option value="medium">Trung bình</option>
-                  <option value="high">Cao</option>
-                  <option value="urgent">Khẩn cấp (Cần ưu tiên xử lý)</option>
-                </select>
-              </div>
-            </div>
-          </section>
-
-          {/* Mục 3: Thời hạn */}
-          <section className="space-y-5">
-            <h2 className="text-[13px] font-extrabold uppercase tracking-[0.08em] text-navy-900 dark:text-white border-b border-line dark:border-night-line pb-2">
-              Thời hạn
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="lbl">Ngày bắt đầu</label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="input font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="lbl">Hạn chót hoàn thành *</label>
-                <input
-                  required
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className="input font-mono font-bold"
-                />
-              </div>
-            </div>
-          </section>
-
-          <div className="pt-4 border-t border-line dark:border-night-line flex items-center justify-end gap-2">
-            <button type="button" onClick={() => router.back()} className="btn-quiet">
-              Hủy
-            </button>
-            <button type="submit" className="btn-primary">
-              <PlusCircle className="w-4 h-4" />
-              Giao việc &amp; Gửi thông báo
-            </button>
-          </div>
-        </form>
+        </SectionCard>
       </div>
-    </AppShell>
-  );
+      <aside className="xl:sticky xl:top-4 xl:self-start">
+        <SectionCard title="Xem lại trước khi giao">
+          <dl className="space-y-3 text-sm">
+            <div><dt className="lbl">Gói thầu</dt><dd>{project?.name ?? 'Chưa chọn'}</dd></div>
+            <div><dt className="lbl">Người nhận</dt><dd>{assignee?.name ?? 'Chưa chọn'}</dd></div>
+            <div><dt className="lbl">Hạn hoàn thành</dt><dd>{formatDateVN(dueDate)}</dd></div>
+          </dl>
+          {error && <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-300">{error}</p>}
+          <button type="submit" disabled={!project || !members.length} className="btn-primary mt-5 w-full"><Plus size={17} /> Giao nhiệm vụ</button>
+        </SectionCard>
+      </aside>
+    </form>
+  </AppShell>;
 }

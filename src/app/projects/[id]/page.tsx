@@ -28,12 +28,11 @@ import {
   Users,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
-import { SectionCard, StatCard, Avatar, EmptyState } from '@/components/ui/cards';
+import { SectionCard, StatCard, EmptyState } from '@/components/ui/cards';
 import { RingProgress } from '@/components/ui/RingProgress';
 import { StatusBadge, type BadgeTone } from '@/components/ui/StatusBadge';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
-import { RowMenu, IconBtn } from '@/components/ui/RowMenu';
-import { Switch } from '@/components/ui/Switch';
+import { RowMenu } from '@/components/ui/RowMenu';
 import { TaskKanbanView } from '@/components/projects/TaskKanbanView';
 import { TaskListView } from '@/components/projects/TaskListView';
 import { TaskTimelineView } from '@/components/projects/TaskTimelineView';
@@ -49,13 +48,15 @@ import { ProjectContractsCard } from '@/components/projects/ProjectContractsCard
 import { useConstructionStore } from '@/lib/store';
 import {
   Task,
+  TaskStatus,
+  TASK_STATUS_CONFIG,
   CATEGORY_CONFIG,
   LeaderEvaluation,
   INCIDENT_SEVERITY_CONFIG,
   INCIDENT_STATUS_CONFIG,
   WORKFLOW_9_STEPS,
 } from '@/lib/types';
-import { formatDateVN, formatDateTimeVN, formatCurrencyVN } from '@/lib/utils';
+import { formatDateVN, formatDateTimeVN, formatCurrencyVN, normalizeSearch } from '@/lib/utils';
 import { deriveMilestoneAmount, selectProjectAlerts } from '@/lib/selectors';
 import { toast } from 'sonner';
 
@@ -73,10 +74,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const resolvedParams = use(params);
   const projectId = resolvedParams.id;
   const searchParams = useSearchParams();
+  const projectsState = useConstructionStore((s) => s.projects);
+  const tasksState = useConstructionStore((s) => s.tasks);
 
   const currentUser = useConstructionStore((s) => s.currentUser);
   const canUserAccessProject = useConstructionStore((s) => s.canUserAccessProject);
-  const getProjectById = useConstructionStore((s) => s.getProjectById);
   const calculateProjectProgress = useConstructionStore((s) => s.calculateProjectProgress);
   const getProjectTasks = useConstructionStore((s) => s.getProjectTasks);
   const addLeaderDirective = useConstructionStore((s) => s.addLeaderDirective);
@@ -87,7 +89,6 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const updateProjectWorkflowStep = useConstructionStore((s) => s.updateProjectWorkflowStep);
   const toggleProjectChecklistTask = useConstructionStore((s) => s.toggleProjectChecklistTask);
   const allUsers = useConstructionStore((s) => s.users);
-  const toggleLeaderAccess = useConstructionStore((s) => s.toggleLeaderAccess);
 
   const initialTabParam = searchParams.get('tab');
   const initialTaskId = searchParams.get('taskId');
@@ -106,8 +107,16 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     return 'overview';
   };
 
-  const [activeTab, setActiveTab] = useState<ProjectTab>(getResolvedTab(initialTabParam));
+  const activeTab = getResolvedTab(initialTabParam);
+  const setActiveTab = (tab: ProjectTab) => {
+    const query = new URLSearchParams(searchParams.toString());
+    query.set('tab', tab);
+    query.delete('taskId');
+    window.history.pushState(null, '', `?${query}`);
+  };
   const [taskViewMode, setTaskViewMode] = useState<'kanban' | 'list' | 'timeline'>('list');
+  const [taskSearch, setTaskSearch] = useState('');
+  const [taskStatus, setTaskStatus] = useState<TaskStatus | 'all'>('all');
   const [incidentFilter, setIncidentFilter] = useState<'all' | 'open' | 'resolving' | 'resolved'>('all');
 
   // Leadership directive & evaluation input states
@@ -121,12 +130,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const [approvalTask, setApprovalTask] = useState<Task | null>(null);
   const [updateTask, setUpdateTask] = useState<Task | null>(null);
 
-  const project = getProjectById(projectId);
+  const project = projectsState.find((item) => item.id === projectId && !item.isDeleted);
   const hasAccess = canUserAccessProject(currentUser.id, projectId);
 
   // Open initial task if passed via query param
   useEffect(() => {
-    if (!initialTaskId || !project) return;
+    if (!initialTaskId || !project || !hasAccess) return;
     const timer = setTimeout(() => {
       const target = getProjectTasks(project.id).find((t) => t.id === initialTaskId);
       if (target) {
@@ -138,7 +147,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
       }
     }, 50);
     return () => clearTimeout(timer);
-  }, [initialTaskId, project, currentUser.role, getProjectTasks]);
+  }, [initialTaskId, project, currentUser.role, getProjectTasks, hasAccess]);
 
   // Unauthorized view
   if (!project || !hasAccess) {
@@ -160,7 +169,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const projectTasks = getProjectTasks(project.id);
+  const projectTasks = tasksState.filter((task) => task.projectId === project.id && !task.isDeleted);
+  const searchedTasks = projectTasks.filter((task) =>
+    (taskStatus === 'all' || task.status === taskStatus) &&
+    normalizeSearch(`${task.title} ${task.description}`).includes(normalizeSearch(taskSearch))
+  );
   const projectAlerts = selectProjectAlerts({ projects: [project], tasks: projectTasks }, project);
   const progress = calculateProjectProgress(project.id);
   const isLeader = currentUser.role === 'leader';
@@ -173,7 +186,6 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     .map((id) => allUsers.find((u) => u.id === id))
     .filter((u): u is NonNullable<typeof u> => Boolean(u));
   const projectLeaderNames = projectLeaders.map((u) => u.name);
-  const allLeaders = allUsers.filter((u) => u.role === 'leader');
   const projectMemberNames = (project.memberIds || [])
     .map((id) => allUsers.find((u) => u.id === id))
     .filter((u): u is NonNullable<typeof u> => Boolean(u))
@@ -204,8 +216,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     WORKFLOW_9_STEPS.find((s) => s.step === currentStepNum) || WORKFLOW_9_STEPS[0];
 
   // Primary task for quick update (for Thầy Kiệt)
-  const inProgressTask =
-    projectTasks.find((t) => t.status === 'in_progress' || t.status === 'todo') || projectTasks[0];
+  const inProgressTask = projectTasks.filter((task) => task.assigneeId === currentUser.id && task.status !== 'approved' && task.status !== 'submitted')
+    .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))[0];
 
   const handleSubmitDirective = (e: React.FormEvent) => {
     e.preventDefault();
@@ -264,10 +276,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         <div className="card p-5 sm:p-6 space-y-5">
           <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
             <div className="flex items-start gap-3 min-w-0">
-              <Link href="/projects" className="mt-0.5 shrink-0">
-                <IconBtn label="Quay lại danh sách gói thầu">
-                  <ArrowLeft className="w-4.5 h-4.5" />
-                </IconBtn>
+              <Link href="/projects" aria-label="Quay lại danh sách gói thầu" className="btn-ghost !px-2.5 shrink-0">
+                <ArrowLeft className="h-4 w-4" />
               </Link>
 
               <div className="min-w-0">
@@ -276,7 +286,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                   {/* Hành động chính theo vai trò — tối đa 1 nút primary cho cả trang.
                       File này không có sửa/xoá dự án trong logic hiện tại nên không thêm RowMenu bịa. */}
                   {isAssignee && inProgressTask && (
-                    <button onClick={() => setUpdateTask(inProgressTask)} className="btn-primary">
+                    <button type="button" onClick={() => setUpdateTask(inProgressTask)} className="btn-primary">
                       <Camera className="w-4 h-4 stroke-[2.5]" />
                       <span>+ Báo cáo hiện trường</span>
                     </button>
@@ -288,10 +298,10 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                     </Link>
                   )}
                   {isLeader && (
-                    <button onClick={() => setActiveTab('overview')} className="btn-ghost">
+                    <Link href={`/projects/${project.id}?tab=overview#project-directives`} className="btn-ghost">
                       <Sparkles className="w-4 h-4" />
                       <span>Gửi chỉ đạo Lãnh đạo</span>
-                    </button>
+                    </Link>
                   )}
                 </div>
 
@@ -374,15 +384,13 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         </div>
 
         {/* Cảnh báo của RIÊNG gói này — từ selector dùng chung (text thuần, không nút) */}
-        {projectAlerts.length > 0 && (
-          <div className="card p-4 sm:p-5 !border-rose-300/60 dark:!border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/5">
-            <div className="flex items-center gap-2 mb-2">
+        {projectAlerts.length > 0 && activeTab === 'overview' && (
+          <details className="card p-4 sm:p-5 !border-rose-300/60 dark:!border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/5">
+            <summary className="cursor-pointer text-sm font-bold text-rose-700 dark:text-rose-300">
               <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-              <h3 className="font-bold text-sm text-rose-700 dark:text-rose-300">
-                Cảnh báo của gói thầu này ({projectAlerts.length})
-              </h3>
-            </div>
-            <ul className="space-y-1.5 text-xs sm:text-[13px] text-ink dark:text-slate-200">
+              Cảnh báo gói thầu ({projectAlerts.length})
+            </summary>
+            <ul className="mt-3 space-y-1.5 text-xs sm:text-[13px] text-ink dark:text-slate-200">
               {projectAlerts.map((a) => (
                 <li key={a.id} className="flex items-start gap-2">
                   <span
@@ -398,7 +406,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 </li>
               ))}
             </ul>
-          </div>
+          </details>
         )}
 
         {/* ========================================================= */}
@@ -470,7 +478,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             <ProjectContractsCard contracts={project.contracts} technicalNotes={project.technicalNotes} />
 
             {/* Leadership Directive & Evaluation Panel */}
-            <div className="card p-5 sm:p-6 bg-indigo-50/70 dark:bg-indigo-500/5 space-y-4">
+            <div id="project-directives" className="card p-5 sm:p-6 bg-indigo-50/70 dark:bg-indigo-500/5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-500 to-emerald-500 text-white flex items-center justify-center font-bold shadow-[0_8px_20px_rgba(99,102,241,0.35)]">
@@ -603,67 +611,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             </div>
 
             {/* Phân quyền lãnh đạo — chuyển từ tab riêng vào cuối Tổng quan (chỉ Admin) */}
-            {isAdmin && (
-              <>
-                <ProjectMembers project={project} isReadOnly={false} />
+            {isAdmin && <ProjectMembers project={project} />}
 
-          <ProjectMembers project={project} isReadOnly={false} />
-
-          {/* Bảng phân quyền lãnh đạo theo dự án */}
-          <SectionCard
-            title="Bảng phân quyền lãnh đạo — Dự án này"
-            subtitle="Lãnh đạo chỉ xem được dự án được cấp quyền. Bật công tắc để cấp / thu hồi quyền xem dự án này cho từng lãnh đạo."
-            pad={false}
-          >
-            <div className="overflow-x-auto">
-              <table className="table-base">
-                <thead>
-                  <tr>
-                    <th>Lãnh đạo</th>
-                    <th>Quyền xem dự án này</th>
-                    <th className="text-right">Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {allLeaders.map((leader) => {
-                    const canView = (project.leaderIds || []).includes(leader.id);
-                    return (
-                      <tr key={leader.id}>
-                        <td>
-                          <div className="flex items-center gap-3 min-w-0">
-                            <Avatar text={leader.avatar} size="sm" tone="pine" />
-                            <div className="min-w-0">
-                              <div className="font-bold text-[13px] text-ink dark:text-slate-200 truncate">{leader.name}</div>
-                              <div className="text-[11px] text-ink-soft dark:text-slate-400 truncate">{leader.title}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td>
-                          <Switch
-                            checked={canView}
-                            onChange={(v) => toggleLeaderAccess(project.id, leader.id, v)}
-                            label={`Được xem dự án này: ${leader.name}`}
-                          />
-                        </td>
-                        <td className="text-right">
-                          <StatusBadge tone={canView ? 'pine' : 'slate'} dot>
-                            {canView ? 'Được xem dự án này' : 'Không được xem'}
-                          </StatusBadge>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {allLeaders.length === 0 && (
-              <p className="text-xs text-ink-soft dark:text-slate-400 px-5 pb-5">
-                Chưa có tài khoản lãnh đạo nào trong hệ thống.
-              </p>
-            )}
-          </SectionCard>
-              </>
-            )}
 
           </div>
         )}
@@ -673,8 +622,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           <div className="space-y-6">
             {/* Tasks Management & View Modes */}
             <SectionCard
-              title={`Hạng mục Nhiệm vụ & Báo cáo kỹ thuật (${projectTasks.length})`}
-              subtitle="Phê duyệt bởi Thầy Trần Quốc Vương • Thực hiện bởi Đội kỹ thuật hiện trường"
+              title="Công việc của gói thầu"
+              subtitle={`Hiển thị ${searchedTasks.length} / ${projectTasks.length} nhiệm vụ`}
               action={
                 <SegmentedControl
                   size="sm"
@@ -688,10 +637,17 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 />
               }
             >
+              <div className="mb-4 grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                <input className="input" type="search" aria-label="Tìm việc trong gói" placeholder="Tìm tên hoặc nội dung nhiệm vụ" value={taskSearch} onChange={(event) => setTaskSearch(event.target.value)} />
+                <select className="input" aria-label="Trạng thái nhiệm vụ" value={taskStatus} onChange={(event) => setTaskStatus(event.target.value as TaskStatus | 'all')}>
+                  <option value="all">Tất cả trạng thái</option>
+                  {Object.entries(TASK_STATUS_CONFIG).map(([value, config]) => <option key={value} value={value}>{config.label}</option>)}
+                </select>
+              </div>
               {/* Task Views Rendering */}
               {taskViewMode === 'list' && (
                 <TaskListView
-                  tasks={projectTasks}
+                  tasks={searchedTasks}
                   onSelectTask={(t) => setInspectTask(t)}
                   onOpenApproval={(t) => setApprovalTask(t)}
                   onOpenUpdate={(t) => setUpdateTask(t)}
@@ -701,7 +657,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
               {taskViewMode === 'kanban' && (
                 <TaskKanbanView
-                  tasks={projectTasks}
+                  tasks={searchedTasks}
                   isReadOnly={isLeader}
                   onSelectTask={(t) => setInspectTask(t)}
                   onOpenApproval={(t) => setApprovalTask(t)}
@@ -711,7 +667,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
               {taskViewMode === 'timeline' && (
                 <TaskTimelineView
-                  tasks={projectTasks}
+                  tasks={searchedTasks}
                   onSelectTask={(t) => setInspectTask(t)}
                 />
               )}

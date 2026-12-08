@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { RowMenu } from '@/components/ui/RowMenu';
 import { useConstructionStore } from '@/lib/store';
 import { Printer, Sparkles, AlertTriangle } from 'lucide-react';
 import { formatDateVN, formatCurrencyVN } from '@/lib/utils';
@@ -92,8 +91,8 @@ export default function ReportsPage() {
         <div className="no-print">
           <PageHeader
             eyebrow="Báo cáo & Đánh giá"
-            title="Báo cáo Tiến độ Kế hoạch & Kinh phí Dự án"
-            description="Xuất biên bản tổng hợp tiến độ, phân kỳ kinh phí và xử lý phát sinh để trình Ban Giám hiệu và Hội đồng Lãnh đạo"
+            title="Báo cáo công trình"
+            description="Chọn gói thầu để xem hồ sơ tiến độ, kinh phí và sự cố."
           >
             <div className="w-64 max-w-full">
               <select
@@ -118,16 +117,7 @@ export default function ReportsPage() {
               <Printer className="w-4 h-4" />
               In báo cáo tổng hợp
             </a>
-            <RowMenu
-              label="Xuất báo cáo"
-              items={[
-                {
-                  label: 'In báo cáo gói đang chọn / Xuất PDF',
-                  icon: <Printer className="w-4 h-4" />,
-                  onClick: handlePrint,
-                },
-              ]}
-            />
+            {project && <button type="button" onClick={handlePrint} className="btn-ghost"><Printer size={16} /> In gói đang xem</button>}
           </PageHeader>
         </div>
 
@@ -136,18 +126,18 @@ export default function ReportsPage() {
           const alerts = selectAllAlerts({ projects: allProjects, tasks }, visibleProjects);
           if (alerts.length === 0) return null;
           return (
-            <div className="no-print p-4 rounded-[20px] bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30">
-              <div className="flex items-center gap-2 font-bold text-sm text-rose-700 dark:text-rose-300 mb-2">
+            <details className="no-print p-4 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30">
+              <summary className="cursor-pointer font-bold text-sm text-rose-700 dark:text-rose-300">
                 <AlertTriangle className="w-4 h-4" /> Cảnh báo ({alerts.length})
-              </div>
-              <ul className="space-y-1.5">
+              </summary>
+              <ul className="mt-3 space-y-1.5">
                 {alerts.slice(0, 15).map((a) => (
                   <li key={a.id} className="text-[13px]">
                     <Link href={a.href} className="hover:text-indigo-600 dark:hover:text-indigo-300"><strong>{a.projectCode}</strong> — {a.text}</Link>
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
           );
         })()}
 

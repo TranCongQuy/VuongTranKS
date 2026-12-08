@@ -55,7 +55,7 @@ export function AppHeader({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }
   const markNotificationAsRead = useConstructionStore((s) => s.markNotificationAsRead);
   const markAllNotificationsAsRead = useConstructionStore((s) => s.markAllNotificationsAsRead);
 
-  const otherUsers = users.filter((u) => u.id !== currentUser.id);
+  const otherUsers = users.filter((u) => u.isActive && u.id !== currentUser.id);
 
   const handleSwitchRole = (user: User) => {
     setCurrentUser(user);
@@ -97,9 +97,9 @@ export function AppHeader({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }
   };
 
   return (
-    <header className="h-16 px-4 md:px-6 bg-white/55 dark:bg-night/60 backdrop-blur-xl flex items-center justify-between sticky top-0 z-30 transition-colors">
+    <header className="relative z-30 flex h-16 items-center justify-between gap-2 border-b border-line bg-white px-3 dark:border-night-line dark:bg-night-card sm:px-6">
       <div className="flex items-center gap-3">
-        <span className="md:hidden">
+        <span className="lg:hidden">
           <IconBtn label="Mở thanh điều hướng" onClick={onOpenMobileMenu}>
             <Menu className="w-5 h-5" />
           </IconBtn>

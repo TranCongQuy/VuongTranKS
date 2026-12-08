@@ -12,11 +12,20 @@ Hệ thống Web điều hành và giám sát kỹ thuật chuyên dụng cho 16
 
 | Vai trò | Người phụ trách mẫu | Quyền hạn chính |
 |---|---|---|
-| **Admin (Chủ trì)** | Thầy Vương | Toàn quyền điều hành: tạo/sửa dự án & gói thầu, phân rã công việc, giao task, duyệt/trả báo cáo tiến độ, xử lý sự cố hiện trường, cấp quyền xem cho lãnh đạo, truy cập toàn bộ 16 route. |
+| **Admin (Chủ trì)** | Thầy Vương | Tạo gói thầu, cấp quyền cho thành viên, giao việc và duyệt hoặc trả báo cáo qua Hàng đợi xử lý. |
 | **Assignee (Giám sát / Kỹ sư)** | Thầy Kiệt | Xem các gói thầu tham gia; truy cập trung tâm việc làm cá nhân (`/my-tasks`); cập nhật % tiến độ kèm ảnh minh chứng; báo cáo sự cố phát sinh ngoài ý muốn (thời tiết, mặt bằng); trao đổi kỹ thuật. |
 | **Leader (Lãnh đạo nhà trường)** | TS. Nguyễn Văn Dũng, ThS. Hoàng Tuấn | Chỉ truy cập các dự án được Admin cấp quyền; theo dõi biểu đồ tiến độ & dòng tiền; gửi chỉ đạo / kết luận điều hành trực tiếp vào từng gói thầu. Không can thiệp chỉnh sửa dữ liệu kỹ thuật. |
 
 ---
+
+### Vận hành một gói thầu
+
+1. Chủ trì tạo gói ở **Gói thầu**, sau đó mở hồ sơ để thêm giám sát và cấp quyền theo dõi cho lãnh đạo.
+2. Chọn **Giao việc**, chọn thành viên của gói và nhập thời hạn. Giám sát mở nhiệm vụ từ thông báo hoặc **Việc của tôi** để gửi báo cáo và minh chứng.
+3. Chủ trì vào **Hàng đợi xử lý** để duyệt hoặc trả báo cáo. Biên bản nghiệm thu có thể in từ nhiệm vụ đã duyệt.
+4. Lãnh đạo xem các gói đã được cấp quyền, theo dõi báo cáo và gửi chỉ đạo trong hồ sơ gói.
+
+Đăng nhập và OTP là chức năng mô phỏng. Dữ liệu nghiệp vụ hiện được giữ theo trình duyệt bằng Zustand và localStorage.
 
 ## 2. Quy trình 9 Bước Quản lý Gói thầu Chuẩn hóa
 
@@ -38,7 +47,7 @@ Mỗi gói thầu tại Đại học Phú Xuân tuân thủ vòng đời 9 bư�
 
 - **Framework**: [Next.js 16](https://nextjs.org) (App Router, Turbopack, React Server Components & Client Components)
 - **UI & Runtime**: [React 19](https://react.dev), TypeScript (strict mode)
-- **Styling**: [Tailwind CSS 4](https://tailwindcss.com) + Hệ màu Aurora (Dark/Light mode mượt mà, hỗ trợ in ấn A4 chuẩn `print:`)
+- **Styling**: [Tailwind CSS 4](https://tailwindcss.com), giao diện sáng/tối và vùng in A4.
 - **Quản lý trạng thái (State Management)**:
   - [Zustand](https://github.com/pmndrs/zustand) với middleware `persist` lưu cục bộ qua `localStorage`.
   - Cơ chế **Seed Versioning** (`src/lib/seed.ts` - phiên bản `v3`): tự động cập nhật dữ liệu mẫu chuẩn nghiệp vụ khi cấu trúc thay đổi mà không làm mất trạng thái người dùng.
@@ -59,9 +68,10 @@ Mỗi gói thầu tại Đại học Phú Xuân tuân thủ vòng đời 9 bư�
 ```text
 ├── public/                       # Tài nguyên tĩnh
 ├── src/
-│   ├── app/                      # Next.js App Router (16 routes)
+│   ├── app/                      # Next.js App Router
 │   │   ├── layout.tsx            # Root layout bọc AppProvider & Sonner
-│   │   ├── page.tsx              # Dashboard điều hành (KPIs, biểu đồ tiến độ trọng số, chỉ đạo nhanh)
+│   │   ├── page.tsx              # Dashboard theo vai trò, cảnh báo và hàng đợi việc gần hạn
+│   │   ├── work-queue/page.tsx   # Hàng đợi duyệt báo cáo, việc quá hạn và việc đang mở
 │   │   ├── login/page.tsx        # Đăng nhập chọn vai trò & xác thực 2FA mô phỏng
 │   │   ├── projects/page.tsx     # Danh mục 16 gói thầu PXU, bộ lọc, hợp đồng, Kanban
 │   │   ├── projects/[id]/page.tsx# Chi tiết gói thầu (5 tab: Tổng quan, 9 bước, Tài chính, Sự cố, Minh chứng)

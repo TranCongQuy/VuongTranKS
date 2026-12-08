@@ -97,12 +97,12 @@ export default function PrintReportPage() {
   return (
     <div className="min-h-screen bg-slate-200/70 dark:bg-night py-6 print:min-h-0 print:bg-white print:py-0">
       {/* Thanh công cụ nổi — ẩn khi in (class no-print + button bị ẩn theo CSS in) */}
-      <div className="no-print sticky top-4 z-10 mx-auto mb-5 flex w-[820px] max-w-[94vw] items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-lg">
+      <div className="no-print sticky top-4 z-10 mx-auto mb-5 flex w-[820px] max-w-[94vw] flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-4 py-3 shadow-lg dark:bg-night-card">
         <Link href="/reports" className="btn-ghost">
           <ArrowLeft className="w-4 h-4" />
           Quay lại Báo cáo
         </Link>
-        <span className="hidden sm:inline text-xs font-semibold text-slate-500">
+        <span className="hidden sm:inline text-xs font-semibold text-slate-600 dark:text-slate-300">
           Bản xem trước A4 — chọn “Lưu PDF” trong hộp thoại in
         </span>
         <button onClick={() => window.print()} className="btn-primary">

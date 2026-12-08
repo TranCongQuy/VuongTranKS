@@ -1,59 +1,34 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { AppSidebar } from './AppSidebar';
 import { AppHeader } from './AppHeader';
 import { BottomNav } from './BottomNav';
-import { AuroraBackground } from '@/components/ui/AuroraBackground';
 
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
+export function AppShell({ children }: { children: ReactNode }) {
+  const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMobileMenuOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileMenuOpen]);
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeDrawer = () => { if (desktop.matches) drawer.current?.close(); };
+    desktop.addEventListener('change', closeDrawer);
+    return () => desktop.removeEventListener('change', closeDrawer);
+  }, []);
 
   return (
-    <div className="relative flex h-screen overflow-hidden bg-cream dark:bg-night text-ink dark:text-slate-100">
-      <AuroraBackground />
-      {/* Desktop Sidebar */}
-      <div className="hidden md:block shrink-0 no-print relative z-10">
-        <AppSidebar />
-      </div>
-
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div className="relative z-10 w-[252px] h-full animate-in slide-in-from-left duration-200">
-            <AppSidebar onClose={() => setMobileMenuOpen(false)} />
-          </div>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <div className="relative z-10 flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        <div className="no-print">
-          <AppHeader onOpenMobileMenu={() => setMobileMenuOpen(true)} />
-        </div>
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 xl:p-8 pb-20 md:pb-8">
-          <div className="max-w-7xl mx-auto">{children}</div>
+    <div className="flex h-dvh overflow-hidden bg-cream text-ink dark:bg-night dark:text-slate-100 print:block print:h-auto print:overflow-visible">
+      <a className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[80] btn-primary no-print" href="#workspace-main">Đến nội dung chính</a>
+      <div className="hidden shrink-0 lg:block no-print"><AppSidebar /></div>
+      <dialog ref={drawer} aria-label="Điều hướng" className="workspace-drawer left-0 top-0 m-0 h-dvh max-h-none max-w-none bg-transparent p-0 backdrop:bg-slate-950/65 lg:hidden no-print"
+        onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+        <AppSidebar onClose={() => drawer.current?.close()} />
+      </dialog>
+      <div className="flex min-w-0 flex-1 flex-col print:block">
+        <div className="no-print"><AppHeader onOpenMobileMenu={() => drawer.current?.showModal()} /></div>
+        <main id="workspace-main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto px-4 pt-5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pb-8 print:overflow-visible print:p-0">
+          <div className="mx-auto max-w-[1440px] print:max-w-none">{children}</div>
         </main>
       </div>
-
-      {/* Mobile Bottom Navigation */}
       <BottomNav />
     </div>
   );
 }
-

@@ -36,8 +36,9 @@ import {
   WORKFLOW_9_STEPS,
   WorkflowStepId,
 } from '@/lib/types';
-import { formatCurrencyVN, formatDateVN } from '@/lib/utils';
+import { formatCurrencyVN, formatDateVN, normalizeSearch } from '@/lib/utils';
 import { createCoverSvg } from '@/lib/mock-images';
+import { selectProjectAlerts } from '@/lib/selectors';
 import { toast } from 'sonner';
 
 const PROJECT_STATUS_META: Record<ProjectStatus, { label: string; tone: BadgeTone }> = {
@@ -45,6 +46,17 @@ const PROJECT_STATUS_META: Record<ProjectStatus, { label: string; tone: BadgeTon
   completed: { label: 'Đã hoàn thành', tone: 'navy' },
   paused: { label: 'Tạm dừng', tone: 'gold' },
 };
+
+function emptyProjectForm() {
+  return {
+    code: '', name: '', description: '', location: '',
+    category: 'facilities' as ProjectCategory, startDate: '', endDate: '',
+    status: 'active' as ProjectStatus, workflowStep: 1 as WorkflowStepId,
+    campus: 'cs2' as 'cs2' | 'tranphu' | 'all',
+    organization: 'Ban QLDA & CSVC Phú Xuân', contractor: '', budget: '', budgetTotal: 0,
+    leaderIds: [] as string[], memberIds: [] as string[],
+  };
+}
 
 /**
  * Trích 2 màu gradient từ ảnh bìa SVG gốc của dự án (coverGradient là data-uri
@@ -75,54 +87,44 @@ export default function ProjectsPage() {
   const [dragOverStep, setDragOverStep] = useState<number | null>(null);
   const canDragKanban = currentUser.role === 'admin';
 
-  const [viewMode, setViewMode] = useState<'grid' | 'kanban' | 'contracts' | 'list'>('grid');
+  const allProjects = useConstructionStore((s) => s.projects);
+  const tasks = useConstructionStore((s) => s.tasks);
+  const [viewMode, setViewMode] = useState<'grid' | 'kanban' | 'contracts' | 'list'>('list');
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<ProjectStatus | 'all'>('all');
   const [campusFilter, setCampusFilter] = useState<'all' | 'cs2' | 'tranphu'>('all');
   const [stepFilter, setStepFilter] = useState<number | 'all'>('all');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
 
   // New Project Form State
-  const [formData, setFormData] = useState({
-    code: 'PXU-2026-',
-    name: '',
-    description: '',
-    location: 'Cơ sở 2 - Đại học Phú Xuân',
-    category: 'facilities' as ProjectCategory,
-    startDate: '2026-10-01',
-    endDate: '2026-12-31',
-    status: 'active' as ProjectStatus,
-    workflowStep: 1 as WorkflowStepId,
-    campus: 'cs2' as 'cs2' | 'tranphu',
-    organization: 'Ban QLDA & CSVC Phú Xuân',
-    contractor: 'Chưa chọn nhà thầu',
-    budget: '200.000.000 VNĐ',
-    budgetTotal: 200000000,
-    leaderIds: ['usr-leader-1'],
-    memberIds: ['usr-assignee'],
-  });
+  const [formData, setFormData] = useState(emptyProjectForm);
 
   const visibleProjects = getVisibleProjects();
   const cs2Count = visibleProjects.filter((p) => p.campus === 'cs2' || !p.campus).length;
   const tranphuCount = visibleProjects.filter((p) => p.campus === 'tranphu').length;
 
+  const search = normalizeSearch(searchQuery);
   const filteredProjects = visibleProjects.filter((p) => {
-    const matchesSearch =
-      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (p.organization && p.organization.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (p.contractor && p.contractor.toLowerCase().includes(searchQuery.toLowerCase()));
+    const matchesSearch = normalizeSearch([p.name, p.code, p.location, p.organization, p.contractor].join(' ')).includes(search);
     const matchesCampus =
       campusFilter === 'all' || p.campus === campusFilter || (!p.campus && campusFilter === 'cs2');
-    const matchesStep = stepFilter === 'all' || p.workflowStep === stepFilter;
-    return matchesSearch && matchesCampus && matchesStep;
+    const matchesStep = stepFilter === 'all' || p.workflowStep === stepFilter || p.workflowStepSecondary === stepFilter;
+    return matchesSearch && matchesCampus && matchesStep && (statusFilter === 'all' || p.status === statusFilter);
   });
 
   const handleCreateProject = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim() || !formData.code.trim()) {
       toast.error('Vui lòng điền đầy đủ Mã gói thầu và Tên hạng mục!');
+      return;
+    }
+    if (formData.startDate && formData.endDate && formData.endDate < formData.startDate) {
+      toast.error('Ngày kết thúc phải từ ngày bắt đầu trở đi.');
+      return;
+    }
+    if (allProjects.some((project) => !project.isDeleted && project.id !== editingProjectId && project.code.trim().toLowerCase() === formData.code.trim().toLowerCase())) {
+      toast.error('Mã gói thầu đã được sử dụng.');
       return;
     }
 
@@ -164,7 +166,7 @@ export default function ProjectsPage() {
     });
 
     toast.success('Đã khởi tạo gói thầu cải tạo mới!', {
-      description: `Mã: ${formData.code} đã được cấp quyền cho lãnh đạo và giao cho kỹ sư.`,
+      description: 'Thêm người thực hiện và lãnh đạo theo dõi trong hồ sơ gói thầu.',
     });
 
     setShowCreateModal(false);
@@ -190,7 +192,7 @@ export default function ProjectsPage() {
       endDate: proj.endDate,
       status: proj.status,
       workflowStep: (proj.workflowStep || 1) as WorkflowStepId,
-      campus: (proj.campus === 'tranphu' ? 'tranphu' : 'cs2') as 'cs2' | 'tranphu',
+      campus: proj.campus ?? 'cs2',
       organization: proj.organization || '',
       contractor: proj.contractor || '',
       budget: proj.budget,
@@ -211,7 +213,7 @@ export default function ProjectsPage() {
   });
 
   // Collect all signed contracts for Contracts reconciliation view
-  const signedProjects = visibleProjects.filter((p) => p.contracts && p.contracts.length > 0);
+  const signedProjects = filteredProjects.filter((p) => p.contracts && p.contracts.length > 0);
   const totalSignedValue = signedProjects.reduce(
     (sum, p) => sum + (p.contracts?.reduce((sub, c) => sub + c.contractValue, 0) || 0),
     0
@@ -223,8 +225,8 @@ export default function ProjectsPage() {
         {/* Page Header — 1 nút primary duy nhất: Tạo dự án (chỉ admin) */}
         <PageHeader
           eyebrow="Đại học Phú Xuân • Quy trình 9 Bước"
-          title={`${filteredProjects.length} / ${visibleProjects.length} Gói thầu Cải tạo & Sửa chữa Campus`}
-          description="Báo cáo phân rã đầu mục công việc, theo dõi tiến độ thực tế và kiểm soát dòng tiền hợp đồng thi công"
+          title="Danh mục gói thầu"
+          description={`Hiển thị ${filteredProjects.length} / ${visibleProjects.length} gói thầu trong phạm vi của bạn`}
         >
           {currentUser.role === 'leader' && (
             <StatusBadge tone="pine" dot>
@@ -233,7 +235,7 @@ export default function ProjectsPage() {
           )}
           {currentUser.role === 'admin' && (
             <button
-              onClick={() => { setEditingProjectId(null); setShowCreateModal(true); }}
+              onClick={() => { setEditingProjectId(null); setFormData(emptyProjectForm()); setShowCreateModal(true); }}
               className="btn-primary"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -282,36 +284,33 @@ export default function ProjectsPage() {
         </div>
 
         {/* Search & Quick Step Filter — gom trong 1 thanh lọc */}
-        <div className="card flex flex-col xl:flex-row xl:items-center gap-3 p-3">
+        <div className="card grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="relative flex-1">
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
-              type="text"
+              type="search"
+              aria-label="Tìm gói thầu"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm theo tên hạng mục, nhà thầu (TBGroup, PNB Home, Toàn Cầu...), mã gói thầu..."
+              placeholder="Tên, mã gói thầu hoặc nhà thầu"
               className="input pl-10"
             />
           </div>
 
           {/* Workflow Step Quick Filter */}
-          <SegmentedControl
-            size="sm"
-            value={stepFilter === 'all' ? 'all' : String(stepFilter)}
-            onChange={(v) => {
-              if (v === 'all') {
-                setStepFilter('all');
-              } else {
-                const step = Number(v) as WorkflowStepId;
-                setStepFilter(stepFilter === step ? 'all' : step);
-              }
-            }}
-            options={[
-              { value: 'all', label: 'Tất cả 9 bước' },
-              ...WORKFLOW_9_STEPS.map((s) => ({ value: String(s.step), label: s.shortName })),
-            ]}
-          />
+          <select className="input" aria-label="Bước quy trình" value={stepFilter} onChange={(e) => setStepFilter(e.target.value === 'all' ? 'all' : Number(e.target.value) as WorkflowStepId)}>
+            <option value="all">Tất cả bước quy trình</option>
+            {WORKFLOW_9_STEPS.map((step) => <option value={step.step} key={step.step}>{step.shortName}</option>)}
+          </select>
+          <select className="input" aria-label="Trạng thái gói thầu" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | 'all')}>
+            <option value="all">Tất cả trạng thái</option>
+            {Object.entries(PROJECT_STATUS_META).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
+          </select>
         </div>
+        {filteredProjects.length === 0 && <div className="card p-6 text-sm">
+          <p>Không tìm thấy gói thầu phù hợp.</p>
+          <button type="button" className="btn-ghost mt-3" onClick={() => { setSearchQuery(''); setStepFilter('all'); setCampusFilter('all'); setStatusFilter('all'); }}>Xóa bộ lọc</button>
+        </div>}
 
         {/* ======================================================== */}
         {/* VIEW 1: GRID VIEW (16 GÓI THẦU CẢI TẠO PXU)               */}
@@ -680,6 +679,7 @@ export default function ProjectsPage() {
               const stepObj =
                 WORKFLOW_9_STEPS.find((s) => s.step === (p.workflowStep || 1)) || WORKFLOW_9_STEPS[0];
               const statusMeta = PROJECT_STATUS_META[p.status] || PROJECT_STATUS_META.active;
+              const urgentCount = selectProjectAlerts({ projects: allProjects, tasks }, p).filter((alert) => alert.severity === 'high' || alert.severity === 'critical').length;
 
               return (
                 <div
@@ -697,14 +697,16 @@ export default function ProjectsPage() {
                       <StatusBadge tone={statusMeta.tone} dot>
                         {statusMeta.label}
                       </StatusBadge>
+                      {urgentCount > 0 && <StatusBadge tone="rose">{urgentCount} cảnh báo mức cao</StatusBadge>}
                       <span className="text-xs text-ink-soft dark:text-slate-400 flex items-center gap-1">
                         <MapPin className="w-3 h-3 text-indigo-500" />
                         {p.location}
                       </span>
                     </div>
-                    <h3 className="font-bold text-sm sm:text-base text-ink dark:text-slate-100 truncate">
-                      {p.name}
+                    <h3 className="font-bold text-sm sm:text-base text-ink dark:text-slate-100">
+                      <Link href={`/projects/${p.id}`} className="hover:underline">{p.name}</Link>
                     </h3>
+                    <p className="mt-1 text-xs text-ink-soft dark:text-slate-300">Hạn {formatDateVN(p.endDate)} · {p.contractor || p.organization}</p>
                   </div>
 
                   <div className="flex items-center gap-5 shrink-0">
@@ -724,6 +726,10 @@ export default function ProjectsPage() {
                       <span>Xem</span>
                       <ChevronRight className="w-3.5 h-3.5" />
                     </Link>
+                    {canDragKanban && <RowMenu items={[
+                      { label: 'Sửa gói thầu', icon: <Pencil size={16} />, onClick: () => handleEdit(p) },
+                      { label: 'Xóa gói thầu', icon: <Trash2 size={16} />, danger: true, onClick: () => handleDelete(p.id, p.name) },
+                    ]} />}
                   </div>
                 </div>
               );
@@ -785,7 +791,7 @@ export default function ProjectsPage() {
                   onChange={(e) =>
                     setFormData({
                       ...formData,
-                      campus: e.target.value as 'cs2' | 'tranphu',
+                      campus: e.target.value as 'cs2' | 'tranphu' | 'all',
                       location:
                         e.target.value === 'cs2'
                           ? 'Cơ sở 2 - Đại học Phú Xuân'
@@ -796,6 +802,7 @@ export default function ProjectsPage() {
                 >
                   <option value="cs2">Cơ sở 2</option>
                   <option value="tranphu">Cơ sở 176 Trần Phú</option>
+                  <option value="all">Cả hai cơ sở</option>
                 </select>
               </div>
 

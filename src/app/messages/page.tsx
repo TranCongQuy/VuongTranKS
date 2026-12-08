@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Avatar, EmptyState } from '@/components/ui/cards';
 import { IconBtn } from '@/components/ui/RowMenu';
 import { useConstructionStore } from '@/lib/store';
-import { formatDateTimeVN } from '@/lib/utils';
+import { formatDateTimeVN, normalizeSearch } from '@/lib/utils';
 
 type Channel =
   | { kind: 'dm'; id: string; title: string; subtitle: string; otherUserId: string; otherUserName: string }
@@ -17,14 +17,20 @@ type Channel =
 export default function MessagesPage() {
   const currentUser = useConstructionStore((s) => s.currentUser);
   const users = useConstructionStore((s) => s.users);
-  const getVisibleProjects = useConstructionStore((s) => s.getVisibleProjects);
-  const getProjectMessages = useConstructionStore((s) => s.getProjectMessages);
   const notifications = useConstructionStore((s) => s.notifications);
   const markNotificationAsRead = useConstructionStore((s) => s.markNotificationAsRead);
 
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const messages = useConstructionStore((s) => s.messages);
+  const projects = useConstructionStore((s) => s.projects);
 
-  const visibleProjects = getVisibleProjects();
+  const visibleProjects = projects.filter((project) => !project.isDeleted && (
+    currentUser.role === 'admin' ||
+    (currentUser.role === 'leader' ? project.leaderIds : project.memberIds).includes(currentUser.id)
+  ));
+  const lastByChannel = new Map(messages.map((message) => [message.projectId, message]));
 
   // ---- Kênh DM ----
   const dmChannelId = (otherUserId: string) =>
@@ -86,6 +92,10 @@ export default function MessagesPage() {
       (n) => n.link === '/messages' && n.message.includes(ch.otherUserName)
     ).length;
   };
+  const search = normalizeSearch(query);
+  const matchesChannel = (ch: Channel) => normalizeSearch(`${ch.title} ${ch.subtitle}`).includes(search) && (!unreadOnly || unreadCountFor(ch) > 0);
+  const matchingDirect = dmChannels.filter(matchesChannel);
+  const matchingProjects = projectChannels.filter(matchesChannel);
 
   const handleSelectChannel = (ch: Channel) => {
     setSelectedChannelId(ch.id);
@@ -102,8 +112,7 @@ export default function MessagesPage() {
   };
 
   const renderChannelItem = (ch: Channel) => {
-    const msgs = getProjectMessages(ch.id);
-    const last = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+    const last = lastByChannel.get(ch.id);
     const unread = unreadCountFor(ch);
     const isActive = selectedChannelId === ch.id;
     const otherUser = ch.kind === 'dm' ? users.find((u) => u.id === ch.otherUserId) : undefined;
@@ -156,27 +165,31 @@ export default function MessagesPage() {
       <div>
         <PageHeader
           eyebrow="Trao đổi"
-          title="Trao đổi"
-          description="Trò chuyện trực tiếp với Admin và trao đổi theo từng dự án bạn được xem"
+          title="Hộp thư công trình"
+          description={myUnreadChatNotifs.length ? `${myUnreadChatNotifs.length} thông báo tin nhắn chưa đọc` : 'Trao đổi trực tiếp và theo từng gói thầu'}
         />
 
         {/* App chat 2 cột trong 1 card lớn */}
         <div className="card overflow-hidden flex items-stretch min-h-[min(72vh,760px)]">
           {/* Danh sách kênh — mobile: ẩn khi đã mở 1 kênh */}
           <div
-            className={`w-full md:w-80 shrink-0 md:border-r border-line dark:border-night-line p-3 sm:p-4 space-y-5 overflow-y-auto ${
-              selectedChannel ? 'hidden md:block' : 'block'
+            className={`w-full xl:w-80 shrink-0 xl:border-r border-line dark:border-night-line p-3 sm:p-4 space-y-5 overflow-y-auto ${
+              selectedChannel ? 'hidden xl:block' : 'block'
             }`}
           >
+            <div className="space-y-2">
+              <input type="search" className="input" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Tìm cuộc trò chuyện" placeholder="Tên người hoặc gói thầu" />
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} /> Chưa đọc</label>
+            </div>
             <div className="space-y-1.5">
               <h3 className="eyebrow flex items-center gap-1.5 px-1.5 pt-1">
                 <User className="w-3.5 h-3.5" />
                 {currentUser.role === 'admin' ? 'Trò chuyện trực tiếp' : 'Trò chuyện trực tiếp với Admin'}
               </h3>
-              {dmChannels.length === 0 ? (
+              {matchingDirect.length === 0 ? (
                 <p className="text-xs text-ink-soft px-1.5">Không có người dùng nào để trò chuyện.</p>
               ) : (
-                dmChannels.map(renderChannelItem)
+                matchingDirect.map(renderChannelItem)
               )}
             </div>
 
@@ -185,20 +198,20 @@ export default function MessagesPage() {
                 <MessageSquare className="w-3.5 h-3.5" />
                 Trao đổi theo dự án ({projectChannels.length})
               </h3>
-              {projectChannels.length === 0 ? (
-                <p className="text-xs text-ink-soft px-1.5">Bạn chưa được cấp quyền xem dự án nào.</p>
+              {matchingProjects.length === 0 ? (
+                <p className="text-xs text-ink-soft px-1.5">Không có kênh gói thầu phù hợp.</p>
               ) : (
-                projectChannels.map(renderChannelItem)
+                matchingProjects.map(renderChannelItem)
               )}
             </div>
           </div>
 
           {/* Khung chat chính — mobile: chỉ hiện khi đã chọn kênh */}
-        <div className={`flex-1 min-w-0 flex flex-col ${selectedChannel ? 'flex' : 'hidden md:flex'}`}>
+          <div className={`flex-1 min-w-0 flex-col ${selectedChannel ? 'flex' : 'hidden xl:flex'}`}>
             {selectedChannel ? (
               <>
                 <div className="flex items-center gap-2 px-4 py-3 border-b border-line dark:border-night-line shrink-0">
-                  <span className="md:hidden">
+                  <span className="xl:hidden">
                     <IconBtn label="Quay lại danh sách kênh" onClick={() => setSelectedChannelId(null)}>
                       <ArrowLeft className="w-4 h-4" />
                     </IconBtn>

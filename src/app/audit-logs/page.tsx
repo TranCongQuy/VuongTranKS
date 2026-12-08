@@ -1,171 +1,64 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { History } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { SegmentedControl } from '@/components/ui/SegmentedControl';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Avatar, EmptyState } from '@/components/ui/cards';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useConstructionStore } from '@/lib/store';
-import { History, Search, ShieldAlert } from 'lucide-react';
-import { formatDateTimeVN } from '@/lib/utils';
+import { formatDateTimeVN, normalizeSearch } from '@/lib/utils';
+
+const pageSize = 25;
 
 export default function AuditLogsPage() {
-  const currentUser = useConstructionStore((s) => s.currentUser);
-  const auditLogs = useConstructionStore((s) => s.auditLogs);
-  const users = useConstructionStore((s) => s.users);
+  const role = useConstructionStore((state) => state.currentUser.role);
+  const logs = useConstructionStore((state) => state.auditLogs);
+  const [query, setQuery] = useState('');
+  const [actor, setActor] = useState('');
+  const [action, setAction] = useState('');
+  const [limit, setLimit] = useState(pageSize);
 
-  const [search, setSearch] = useState('');
-  const [selectedUserFilter, setSelectedUserFilter] = useState('all');
-  const [selectedActionFilter, setSelectedActionFilter] = useState('all');
+  if (role !== 'admin') return <AppShell><EmptyState title="Nhật ký dành cho chủ trì"><Link className="btn-ghost" href="/">Về tổng quan</Link></EmptyState></AppShell>;
 
-  if (currentUser.role !== 'admin') {
-    return (
-      <AppShell>
-        <div className="card max-w-md mx-auto">
-          <EmptyState
-            icon={<ShieldAlert className="w-6 h-6" />}
-            title="Không có quyền truy cập"
-            description="Chỉ Quản trị viên (Thầy Trần Quốc Vương) mới có quyền kiểm tra nhật ký hoạt động hệ thống."
-          />
-        </div>
-      </AppShell>
-    );
-  }
+  const people = new Map(logs.map((log) => [log.userId, log.userName]));
+  const actions = [...new Set(logs.map((log) => log.action))].sort((a, b) => a.localeCompare(b, 'vi'));
+  const search = normalizeSearch(query);
+  const matching = logs.filter((log) =>
+    (!actor || log.userId === actor) && (!action || log.action === action) &&
+    normalizeSearch(`${log.userName} ${log.action} ${log.target} ${log.details}`).includes(search)
+  ).sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 
-  // Get distinct actions
-  const allActions = Array.from(new Set(auditLogs.map((l) => l.action)));
-
-  const filteredLogs = auditLogs.filter((log) => {
-    const matchesSearch =
-      log.target.toLowerCase().includes(search.toLowerCase()) ||
-      log.details.toLowerCase().includes(search.toLowerCase()) ||
-      log.userName.toLowerCase().includes(search.toLowerCase());
-    const matchesUser = selectedUserFilter === 'all' || log.userId === selectedUserFilter;
-    const matchesAction = selectedActionFilter === 'all' || log.action === selectedActionFilter;
-    return matchesSearch && matchesUser && matchesAction;
-  });
-
-  return (
-    <AppShell>
-      <div>
-        <PageHeader
-          eyebrow="Kiểm soát tuân thủ & An toàn"
-          title="Nhật ký Hoạt động Công trình"
-          description="Ghi nhận mọi thao tác giao việc, nghiệm thu, chỉnh sửa và cấp quyền (bản demo: lưu trong trình duyệt)"
-        >
-          <StatusBadge tone="navy">
-            <History className="w-3.5 h-3.5" />
-            {auditLogs.length} bản ghi
-          </StatusBadge>
-        </PageHeader>
-
-        {/* Filter bar */}
-        <div className="card p-4 mb-5 flex flex-col xl:flex-row xl:items-center gap-3">
-          <div className="relative flex-1 min-w-52">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm theo người thực hiện, mục tiêu, chi tiết..."
-              className="input !pl-10"
-            />
-          </div>
-
-          <div className="w-full sm:w-60 shrink-0">
-            <select
-              value={selectedUserFilter}
-              onChange={(e) => setSelectedUserFilter(e.target.value)}
-              aria-label="Lọc theo người thao tác"
-              className="input font-medium"
-            >
-              <option value="all">Tất cả người thực hiện</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="overflow-x-auto shrink-0">
-            <SegmentedControl
-              size="sm"
-              value={selectedActionFilter}
-              onChange={setSelectedActionFilter}
-              options={[
-                { value: 'all', label: 'Tất cả hành động' },
-                ...allActions.map((action) => ({ value: action, label: action })),
-              ]}
-            />
-          </div>
-        </div>
-
-        {/* Logs Table */}
-        <div className="card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="table-base">
-              <thead>
-                <tr>
-                  <th>Thời gian</th>
-                  <th>Người thực hiện</th>
-                  <th>Hành động</th>
-                  <th>Đối tượng tác động</th>
-                  <th>Chi tiết ghi nhận</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredLogs.map((log) => {
-                  return (
-                    <tr key={log.id}>
-                      <td className="whitespace-nowrap font-mono text-ink-soft text-xs">
-                        {formatDateTimeVN(log.timestamp)}
-                      </td>
-
-                      <td className="whitespace-nowrap">
-                        <div className="flex items-center gap-2.5">
-                          <Avatar
-                            size="sm"
-                            tone="navy"
-                            text={log.userName
-                              .split(' ')
-                              .map((n) => n[0])
-                              .slice(-2)
-                              .join('')}
-                          />
-                          <span className="font-bold text-ink dark:text-slate-200">
-                            {log.userName}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="whitespace-nowrap">
-                        <StatusBadge tone="slate">{log.action}</StatusBadge>
-                      </td>
-
-                      <td className="font-semibold text-ink dark:text-slate-200 max-w-xs truncate">
-                        {log.target}
-                      </td>
-
-                      <td className="text-ink-soft dark:text-slate-400 max-w-md">
-                        {log.details}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {filteredLogs.length === 0 && (
-            <EmptyState
-              icon={<History className="w-6 h-6" />}
-              title="Không có bản ghi phù hợp"
-              description="Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc đang chọn."
-            />
-          )}
-        </div>
+  return <AppShell>
+    <PageHeader eyebrow="Quản trị" title="Nhật ký hoạt động" description="Đối chiếu giao việc, nghiệm thu, chỉnh sửa và cấp quyền trên trình duyệt này." />
+    <div className="card grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3" onChange={() => setLimit(pageSize)}>
+      <label><span className="lbl">Tìm trong nhật ký</span><input type="search" className="input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Người, nội dung hoặc gói thầu" /></label>
+      <label><span className="lbl">Người thao tác</span><select className="input" value={actor} onChange={(event) => setActor(event.target.value)}>
+        <option value="">Tất cả</option>{Array.from(people, ([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+      <label><span className="lbl">Hành động</span><select className="input" value={action} onChange={(event) => setAction(event.target.value)}>
+        <option value="">Tất cả</option>{actions.map((item) => <option key={item}>{item}</option>)}</select></label>
+    </div>
+    <section className="card mt-4" aria-label="Kết quả nhật ký">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 dark:border-night-line sm:px-5">
+        <h2 className="font-semibold">{matching.length} bản ghi</h2>
+        {(actor || action || query) && <button type="button" className="btn-quiet" onClick={() => { setActor(''); setAction(''); setQuery(''); setLimit(pageSize); }}>Xóa bộ lọc</button>}
       </div>
-    </AppShell>
-  );
+      {matching.length === 0 ? <EmptyState title="Không có bản ghi phù hợp" icon={<History size={22} />} /> :
+        <ol className="divide-y divide-line dark:divide-night-line">
+          {matching.slice(0, limit).map((log) => <li key={log.id} className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,200px)_minmax(0,1fr)] sm:px-5">
+            <div className="flex items-center gap-2">
+              <Avatar text={log.userName.split(' ').slice(-2).map((part) => part[0]).join('')} size="sm" />
+              <div className="min-w-0"><p className="break-words text-sm font-semibold">{log.userName}</p><time dateTime={log.timestamp} className="block text-xs text-ink-soft dark:text-slate-300">{formatDateTimeVN(log.timestamp)}</time></div>
+            </div>
+            <div className="min-w-0">
+              <StatusBadge tone="sky">{log.action}</StatusBadge>
+              <p className="mt-1 break-words text-sm font-semibold">{log.target}</p>
+              <p className="break-words text-sm leading-6 text-ink-soft dark:text-slate-300">{log.details}</p>
+            </div>
+          </li>)}
+        </ol>}
+      {matching.length > limit && <div className="border-t border-line px-4 py-3 dark:border-night-line"><button className="btn-ghost" type="button" onClick={() => setLimit((value) => value + pageSize)}>Xem thêm bản ghi</button></div>}
+    </section>
+  </AppShell>;
 }

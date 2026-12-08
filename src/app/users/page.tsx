@@ -23,6 +23,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { normalizeSearch } from '@/lib/utils';
 
 export default function UsersPage() {
   const currentUser = useConstructionStore((s) => s.currentUser);
@@ -33,6 +34,8 @@ export default function UsersPage() {
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [query, setQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<Role | 'all'>('all');
 
   // New user form state
   const [formData, setFormData] = useState({
@@ -108,13 +111,17 @@ export default function UsersPage() {
     setEditingUser(null);
   };
 
+  const term = normalizeSearch(query);
+  const matchingUsers = users.filter((user) => (roleFilter === 'all' || user.role === roleFilter) &&
+    normalizeSearch(`${user.name} ${user.email} ${user.title} ${user.department}`).includes(term));
+
   return (
     <AppShell>
       <div>
         <PageHeader
           eyebrow="Quản trị hệ thống"
-          title="Quản lý Người dùng & Phân quyền"
-          description="Danh sách nhân sự, chức danh, phân vai trò và kiểm soát trạng thái khóa/mở tài khoản"
+          title="Thành viên"
+          description={`${users.filter((user) => user.isActive).length} tài khoản đang hoạt động · quản lý vai trò và quyền đăng nhập mô phỏng`}
         >
           <button onClick={() => setShowAddModal(true)} className="btn-primary">
             <UserPlus className="w-4 h-4 stroke-[2.5]" />
@@ -122,8 +129,15 @@ export default function UsersPage() {
           </button>
         </PageHeader>
 
-        {/* Users Table */}
+        <div className="card mb-4 grid gap-3 p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <label><span className="lbl">Tìm thành viên</span><input type="search" className="input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Họ tên, email, chức danh" /></label>
+          <label><span className="lbl">Vai trò</span><select className="input" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value as Role | 'all')}>
+            <option value="all">Tất cả vai trò</option><option value="admin">Chủ trì</option><option value="assignee">Giám sát</option><option value="leader">Lãnh đạo</option>
+          </select></label>
+        </div>
+
         <div className="card overflow-hidden">
+          {matchingUsers.length === 0 && <EmptyState title="Không có thành viên phù hợp" />}
           <div className="overflow-x-auto">
             <table className="table-base">
               <thead>
@@ -137,7 +151,7 @@ export default function UsersPage() {
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => {
+                {matchingUsers.map((u) => {
                   return (
                     <tr key={u.id}>
                       <td>
